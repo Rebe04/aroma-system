@@ -1,48 +1,50 @@
 import { useForm } from '@inertiajs/react';
+import { Loader2 } from 'lucide-react';
+import GuestLayout from '@/Layouts/GuestLayout';
 import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
-import GuestLayout from '@/Layouts/GuestLayout';
 
 export default function ConfirmPassword() {
-    const { data, setData, post, processing, errors, reset } = useForm({
-        password: '',
-    });
+    const { data, setData, post, processing, errors, reset } = useForm({ password: '' });
 
-    const submit = (e) => {
-        e.preventDefault();
+    const submit = (event) => {
+        event.preventDefault();
 
-        post(route('password.confirm'), {
-            onFinish: () => reset('password'),
-        });
+        post(route('password.confirm'), { onFinish: () => reset('password') });
     };
 
     return (
         <GuestLayout title="Confirmar contraseña">
-            <div className="mb-4 text-sm text-muted-foreground">
-                Esta es un área segura de la aplicación. Confirmá tu contraseña antes de continuar.
-            </div>
+            <h1 className="text-2xl font-semibold text-foreground">Confirmá tu contraseña</h1>
+            <p className="mt-1.5 text-sm text-muted-foreground">
+                Es una zona segura. Volvé a ingresar tu contraseña para continuar.
+            </p>
 
-            <form onSubmit={submit} className="space-y-4">
-                <div>
+            <form onSubmit={submit} className="mt-8 space-y-5">
+                <div className="space-y-2">
                     <Label htmlFor="password">Contraseña</Label>
-
                     <Input
                         id="password"
                         type="password"
-                        name="password"
                         value={data.password}
-                        className="mt-1 block w-full"
+                        autoComplete="current-password"
                         autoFocus
-                        onChange={(e) => setData('password', e.target.value)}
+                        required
+                        aria-invalid={Boolean(errors.password)}
+                        onChange={(event) => setData('password', event.target.value)}
                     />
-
-                    {errors.password && <p className="mt-2 text-sm text-danger">{errors.password}</p>}
+                    {errors.password && (
+                        <p role="alert" className="text-sm text-danger">
+                            {errors.password}
+                        </p>
+                    )}
                 </div>
 
-                <div className="flex items-center justify-end">
-                    <Button disabled={processing}>Confirmar</Button>
-                </div>
+                <Button type="submit" className="w-full" disabled={processing}>
+                    {processing && <Loader2 className="size-4 animate-spin" />}
+                    Confirmar
+                </Button>
             </form>
         </GuestLayout>
     );
