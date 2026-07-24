@@ -24,6 +24,7 @@ class BranchController extends Controller
             ->when($status === 'activos', fn (Builder $q) => $q->where('is_active', true))
             ->when($status === 'inactivos', fn (Builder $q) => $q->where('is_active', false))
             ->when($search !== '', fn (Builder $q) => $q->where('name', 'like', "%{$search}%"))
+            ->withCount('users')
             ->orderBy('name')
             ->paginate(15)
             ->withQueryString()
@@ -33,6 +34,7 @@ class BranchController extends Controller
                 'address' => $branch->address,
                 'phone' => $branch->phone,
                 'is_active' => $branch->is_active,
+                'users_count' => $branch->users_count,
                 'created_at' => $branch->created_at->toIso8601String(),
             ]);
 

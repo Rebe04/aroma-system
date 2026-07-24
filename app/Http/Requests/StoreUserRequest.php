@@ -39,6 +39,7 @@ class StoreUserRequest extends FormRequest
             'role' => ['required', Rule::in($this->assignableRoleValues())],
             'password' => ['required', 'confirmed', Password::defaults()],
             'is_active' => ['boolean'],
+            'branch_id' => ['nullable', 'integer', 'exists:branches,id'],
         ];
     }
 

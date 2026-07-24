@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\Role;
 use App\Http\Requests\StoreUserRequest;
 use App\Http\Requests\UpdateUserRequest;
+use App\Models\Branch;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -98,6 +99,9 @@ class UserController extends Controller
 
         return Inertia::render('Users/Create', [
             'roleOptions' => Role::options(...$request->user()->role->assignableRoles()),
+            'branchOptions' => Branch::active()->orderBy('name')->get(['id', 'name'])
+                ->map(fn (Branch $b) => ['value' => $b->id, 'label' => $b->name])
+                ->all(),
         ]);
     }
 
@@ -105,7 +109,7 @@ class UserController extends Controller
     {
         $this->authorize('create', User::class);
 
-        User::create($request->safe()->only(['name', 'email', 'password', 'role', 'is_active']));
+        User::create($request->safe()->only(['name', 'email', 'password', 'role', 'is_active', 'branch_id']));
 
         return to_route('users.index')->with('success', 'Usuario creado.');
     }
@@ -121,8 +125,12 @@ class UserController extends Controller
                 'email' => $user->email,
                 'role' => $user->role->value,
                 'is_active' => $user->is_active,
+                'branch_id' => $user->branch_id,
             ],
             'roleOptions' => Role::options(...$request->user()->role->assignableRoles()),
+            'branchOptions' => Branch::active()->orderBy('name')->get(['id', 'name'])
+                ->map(fn (Branch $b) => ['value' => $b->id, 'label' => $b->name])
+                ->all(),
             'canResetPassword' => $request->user()->can('resetPassword', $user),
             'isSelf' => $request->user()->is($user),
         ]);
@@ -132,7 +140,7 @@ class UserController extends Controller
     {
         $this->authorize('update', $user);
 
-        $data = $request->safe()->only(['name', 'email', 'role', 'is_active']);
+        $data = $request->safe()->only(['name', 'email', 'role', 'is_active', 'branch_id']);
 
         if ($request->user()->is($user)) {
             // A user may not change their own role or active status through

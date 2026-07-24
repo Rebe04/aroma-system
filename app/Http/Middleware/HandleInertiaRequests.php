@@ -42,6 +42,10 @@ class HandleInertiaRequests extends Middleware
                     'initials' => $user->initials(),
                     'role' => $user->role->value,
                     'role_label' => $user->role->label(),
+                    'branch' => $user->branch === null ? null : [
+                        'id' => $user->branch->id,
+                        'name' => $user->branch->name,
+                    ],
                     'can' => [
                         'viewUsers' => $user->can('viewAny', User::class),
                         'createUsers' => $user->can('create', User::class),
