@@ -1,73 +1,64 @@
 import { useForm, usePage } from '@inertiajs/react';
+import { Loader2 } from 'lucide-react';
 import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
 
-export default function UpdateProfileInformation({ className = '' }) {
-    const user = usePage().props.auth.user;
+export default function UpdateProfileInformationForm() {
+    const { auth } = usePage().props;
 
-    const { data, setData, patch, errors, processing, recentlySuccessful } = useForm({
-        name: user.name,
-        email: user.email,
+    const { data, setData, patch, processing, errors } = useForm({
+        name: auth.user.name,
+        email: auth.user.email,
     });
 
-    const submit = (e) => {
-        e.preventDefault();
+    const submit = (event) => {
+        event.preventDefault();
 
         patch(route('profile.update'));
     };
 
     return (
-        <section className={className}>
-            <header>
-                <h2 className="text-lg font-medium text-foreground">Información del perfil</h2>
+        <form onSubmit={submit} className="space-y-5">
+            <div className="space-y-2">
+                <Label htmlFor="profile-name">Nombre</Label>
+                <Input
+                    id="profile-name"
+                    value={data.name}
+                    autoComplete="name"
+                    required
+                    aria-invalid={Boolean(errors.name)}
+                    onChange={(event) => setData('name', event.target.value)}
+                />
+                {errors.name && (
+                    <p role="alert" className="text-sm text-danger">
+                        {errors.name}
+                    </p>
+                )}
+            </div>
 
-                <p className="mt-1 text-sm text-muted-foreground">
-                    Actualizá el nombre y el correo electrónico de tu cuenta.
-                </p>
-            </header>
+            <div className="space-y-2">
+                <Label htmlFor="profile-email">Correo electrónico</Label>
+                <Input
+                    id="profile-email"
+                    type="email"
+                    value={data.email}
+                    autoComplete="email"
+                    required
+                    aria-invalid={Boolean(errors.email)}
+                    onChange={(event) => setData('email', event.target.value)}
+                />
+                {errors.email && (
+                    <p role="alert" className="text-sm text-danger">
+                        {errors.email}
+                    </p>
+                )}
+            </div>
 
-            <form onSubmit={submit} className="mt-6 space-y-6">
-                <div>
-                    <Label htmlFor="name">Nombre</Label>
-
-                    <Input
-                        id="name"
-                        className="mt-1 block w-full"
-                        value={data.name}
-                        onChange={(e) => setData('name', e.target.value)}
-                        required
-                        autoFocus
-                        autoComplete="name"
-                    />
-
-                    {errors.name && <p className="mt-2 text-sm text-danger">{errors.name}</p>}
-                </div>
-
-                <div>
-                    <Label htmlFor="email">Correo electrónico</Label>
-
-                    <Input
-                        id="email"
-                        type="email"
-                        className="mt-1 block w-full"
-                        value={data.email}
-                        onChange={(e) => setData('email', e.target.value)}
-                        required
-                        autoComplete="username"
-                    />
-
-                    {errors.email && <p className="mt-2 text-sm text-danger">{errors.email}</p>}
-                </div>
-
-                <div className="flex items-center gap-4">
-                    <Button disabled={processing}>Guardar</Button>
-
-                    {recentlySuccessful && (
-                        <p className="text-sm text-muted-foreground">Guardado.</p>
-                    )}
-                </div>
-            </form>
-        </section>
+            <Button type="submit" disabled={processing}>
+                {processing && <Loader2 className="size-4 animate-spin" />}
+                Guardar
+            </Button>
+        </form>
     );
 }

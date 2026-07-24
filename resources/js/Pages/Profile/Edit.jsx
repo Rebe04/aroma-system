@@ -1,18 +1,36 @@
 import AppLayout from '@/Layouts/AppLayout';
-import UpdatePasswordForm from './Partials/UpdatePasswordForm';
+import PageHeader from '@/Components/PageHeader';
 import UpdateProfileInformationForm from './Partials/UpdateProfileInformationForm';
+import UpdatePasswordForm from './Partials/UpdatePasswordForm';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/Components/ui/card';
 
 export default function Edit() {
     return (
         <AppLayout title="Mi perfil">
-            <div className="mx-auto max-w-3xl space-y-6">
-                <div className="rounded-lg border border-border bg-card p-4 sm:p-8">
-                    <UpdateProfileInformationForm className="max-w-xl" />
-                </div>
+            <PageHeader title="Mi perfil" description="Tus datos y tu contraseña." />
 
-                <div className="rounded-lg border border-border bg-card p-4 sm:p-8">
-                    <UpdatePasswordForm className="max-w-xl" />
-                </div>
+            <div className="grid gap-4 lg:grid-cols-2">
+                <Card className="rounded-lg">
+                    <CardHeader>
+                        <CardTitle className="text-base">Datos personales</CardTitle>
+                        <CardDescription>Tu nombre y tu correo de ingreso.</CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <UpdateProfileInformationForm />
+                    </CardContent>
+                </Card>
+
+                <Card className="rounded-lg">
+                    <CardHeader>
+                        <CardTitle className="text-base">Contraseña</CardTitle>
+                        <CardDescription>
+                            Usá una contraseña larga y que no repitas en otros sitios.
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <UpdatePasswordForm />
+                    </CardContent>
+                </Card>
             </div>
         </AppLayout>
     );

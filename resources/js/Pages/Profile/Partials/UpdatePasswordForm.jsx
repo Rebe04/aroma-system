@@ -1,109 +1,84 @@
 import { useForm } from '@inertiajs/react';
 import { useRef } from 'react';
+import { Loader2 } from 'lucide-react';
 import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
 
-export default function UpdatePasswordForm({ className = '' }) {
-    const passwordInput = useRef();
-    const currentPasswordInput = useRef();
+export default function UpdatePasswordForm() {
+    const currentRef = useRef(null);
+    const newRef = useRef(null);
 
-    const { data, setData, errors, put, reset, processing, recentlySuccessful } = useForm({
+    const { data, setData, put, processing, errors, reset } = useForm({
         current_password: '',
         password: '',
         password_confirmation: '',
     });
 
-    const updatePassword = (e) => {
-        e.preventDefault();
+    const submit = (event) => {
+        event.preventDefault();
 
         put(route('password.update'), {
             preserveScroll: true,
             onSuccess: () => reset(),
-            onError: (errors) => {
-                if (errors.password) {
+            onError: (bag) => {
+                // Send focus to whichever field the server rejected.
+                if (bag.password) {
                     reset('password', 'password_confirmation');
-                    passwordInput.current.focus();
+                    newRef.current?.focus();
                 }
 
-                if (errors.current_password) {
+                if (bag.current_password) {
                     reset('current_password');
-                    currentPasswordInput.current.focus();
+                    currentRef.current?.focus();
                 }
             },
         });
     };
 
+    const fields = [
+        {
+            id: 'current_password',
+            label: 'Contraseña actual',
+            ref: currentRef,
+            autoComplete: 'current-password',
+        },
+        { id: 'password', label: 'Nueva contraseña', ref: newRef, autoComplete: 'new-password' },
+        {
+            id: 'password_confirmation',
+            label: 'Repetir nueva contraseña',
+            ref: null,
+            autoComplete: 'new-password',
+        },
+    ];
+
     return (
-        <section className={className}>
-            <header>
-                <h2 className="text-lg font-medium text-foreground">Actualizar contraseña</h2>
-
-                <p className="mt-1 text-sm text-muted-foreground">
-                    Usá una contraseña larga y aleatoria para mantener tu cuenta segura.
-                </p>
-            </header>
-
-            <form onSubmit={updatePassword} className="mt-6 space-y-6">
-                <div>
-                    <Label htmlFor="current_password">Contraseña actual</Label>
-
+        <form onSubmit={submit} className="space-y-5">
+            {fields.map((field) => (
+                <div key={field.id} className="space-y-2">
+                    <Label htmlFor={field.id}>{field.label}</Label>
                     <Input
-                        id="current_password"
-                        ref={currentPasswordInput}
-                        value={data.current_password}
-                        onChange={(e) => setData('current_password', e.target.value)}
+                        id={field.id}
+                        ref={field.ref}
                         type="password"
-                        className="mt-1 block w-full"
-                        autoComplete="current-password"
+                        value={data[field.id]}
+                        autoComplete={field.autoComplete}
+                        required
+                        aria-invalid={Boolean(errors[field.id])}
+                        onChange={(event) => setData(field.id, event.target.value)}
                     />
-
-                    {errors.current_password && (
-                        <p className="mt-2 text-sm text-danger">{errors.current_password}</p>
+                    {errors[field.id] && (
+                        <p role="alert" className="text-sm text-danger">
+                            {errors[field.id]}
+                        </p>
                     )}
                 </div>
+            ))}
 
-                <div>
-                    <Label htmlFor="password">Nueva contraseña</Label>
-
-                    <Input
-                        id="password"
-                        ref={passwordInput}
-                        value={data.password}
-                        onChange={(e) => setData('password', e.target.value)}
-                        type="password"
-                        className="mt-1 block w-full"
-                        autoComplete="new-password"
-                    />
-
-                    {errors.password && <p className="mt-2 text-sm text-danger">{errors.password}</p>}
-                </div>
-
-                <div>
-                    <Label htmlFor="password_confirmation">Confirmar contraseña</Label>
-
-                    <Input
-                        id="password_confirmation"
-                        value={data.password_confirmation}
-                        onChange={(e) => setData('password_confirmation', e.target.value)}
-                        type="password"
-                        className="mt-1 block w-full"
-                        autoComplete="new-password"
-                    />
-
-                    {errors.password_confirmation && (
-                        <p className="mt-2 text-sm text-danger">{errors.password_confirmation}</p>
-                    )}
-                </div>
-
-                <div className="flex items-center gap-4">
-                    <Button disabled={processing}>Guardar</Button>
-
-                    {recentlySuccessful && (
-                        <p className="text-sm text-muted-foreground">Guardado.</p>
-                    )}
-                </div>
-            </form>
-        </section>
+            <Button type="submit" disabled={processing}>
+                {processing && <Loader2 className="size-4 animate-spin" />}
+                Cambiar contraseña
+            </Button>
+        </form>
     );
 }
