@@ -8,7 +8,7 @@ import ResetPasswordDialog from '@/Components/ResetPasswordDialog';
 import { Button } from '@/Components/ui/button';
 import { Card, CardContent } from '@/Components/ui/card';
 
-export default function Edit({ user, roleOptions, canResetPassword }) {
+export default function Edit({ user, roleOptions, canResetPassword, isSelf }) {
     const [resetting, setResetting] = useState(false);
 
     const form = useForm({
@@ -51,6 +51,7 @@ export default function Edit({ user, roleOptions, canResetPassword }) {
                         form={form}
                         roleOptions={roleOptions}
                         mode="edit"
+                        isSelf={isSelf}
                         onSubmit={submit}
                         submitLabel="Guardar cambios"
                         footer={

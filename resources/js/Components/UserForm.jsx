@@ -26,7 +26,17 @@ function Field({ id, label, error, children, hint = null }) {
     );
 }
 
-export default function UserForm({ form, roleOptions, mode, onSubmit, submitLabel, footer = null }) {
+const SELF_ROLE_STATUS_HINT = 'Gestioná tu rol y estado desde otra cuenta administradora.';
+
+export default function UserForm({
+    form,
+    roleOptions,
+    mode,
+    onSubmit,
+    submitLabel,
+    footer = null,
+    isSelf = false,
+}) {
     const { data, setData, processing, errors } = form;
 
     return (
@@ -59,9 +69,13 @@ export default function UserForm({ form, roleOptions, mode, onSubmit, submitLabe
                     id="role"
                     label="Rol"
                     error={errors.role}
-                    hint="Solo se listan los roles que podés asignar."
+                    hint={isSelf ? SELF_ROLE_STATUS_HINT : 'Solo se listan los roles que podés asignar.'}
                 >
-                    <Select value={data.role} onValueChange={(value) => setData('role', value)}>
+                    <Select
+                        value={data.role}
+                        onValueChange={(value) => setData('role', value)}
+                        disabled={isSelf}
+                    >
                         <SelectTrigger id="role" aria-invalid={Boolean(errors.role)}>
                             <SelectValue placeholder="Elegí un rol" />
                         </SelectTrigger>
@@ -79,12 +93,13 @@ export default function UserForm({ form, roleOptions, mode, onSubmit, submitLabe
                     <Switch
                         id="is_active"
                         checked={data.is_active}
+                        disabled={isSelf}
                         onCheckedChange={(checked) => setData('is_active', checked)}
                     />
                     <Label htmlFor="is_active" className="font-normal">
                         Cuenta habilitada
                         <span className="block text-xs text-muted-foreground">
-                            Si está apagada, no va a poder iniciar sesión.
+                            {isSelf ? SELF_ROLE_STATUS_HINT : 'Si está apagada, no va a poder iniciar sesión.'}
                         </span>
                     </Label>
                 </div>

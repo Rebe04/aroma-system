@@ -89,7 +89,6 @@ class UserController extends Controller
                 'sort' => $sort,
                 'direction' => $direction,
             ],
-            'roleOptions' => Role::options(...$actor->role->assignableRoles()),
         ]);
     }
 
@@ -125,6 +124,7 @@ class UserController extends Controller
             ],
             'roleOptions' => Role::options(...$request->user()->role->assignableRoles()),
             'canResetPassword' => $request->user()->can('resetPassword', $user),
+            'isSelf' => $request->user()->is($user),
         ]);
     }
 
@@ -132,7 +132,23 @@ class UserController extends Controller
     {
         $this->authorize('update', $user);
 
-        $user->update($request->safe()->only(['name', 'email', 'role', 'is_active']));
+        $data = $request->safe()->only(['name', 'email', 'role', 'is_active']);
+
+        if ($request->user()->is($user)) {
+            // A user may not change their own role or active status through
+            // this form. Without this, the sole active Superadmin could
+            // demote or disable themselves and brick the system, since no
+            // one else could ever restore a Superadmin. Name and email
+            // stay self-editable.
+            unset($data['role'], $data['is_active']);
+        } elseif ($data['role'] !== $user->role->value || $data['is_active'] === false) {
+            // Belt-and-suspenders: the actor is never the target on this
+            // branch, so it cannot actually zero out active Superadmins,
+            // but it keeps the integrity check applied uniformly.
+            $this->ensureNotTheLastActiveSuperadmin($user);
+        }
+
+        $user->update($data);
 
         return to_route('users.index')->with('success', 'Usuario actualizado.');
     }

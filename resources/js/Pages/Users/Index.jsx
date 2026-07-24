@@ -35,7 +35,7 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/Components/ui/table';
 import { formatDate, relativeTime } from '@/lib/format';
 
-export default function Index({ users, filters, roleOptions }) {
+export default function Index({ users, filters }) {
     const { auth } = usePage().props;
     const [confirming, setConfirming] = useState(null);
     const [resetting, setResetting] = useState(null);

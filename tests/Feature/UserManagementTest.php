@@ -170,6 +170,62 @@ describe('updating', function () {
 
         expect($this->vendedor->fresh()->name)->toBe('Nombre Corregido');
     });
+
+    it('refuses to let the sole active superadmin demote themselves', function () {
+        $this->actingAs($this->superadmin)
+            ->patch("/usuarios/{$this->superadmin->id}", [
+                'name' => $this->superadmin->name,
+                'email' => $this->superadmin->email,
+                'role' => 'admin',
+                'is_active' => true,
+            ])->assertRedirect(route('users.index'));
+
+        expect($this->superadmin->fresh()->role)->toBe(Role::Superadmin)
+            ->and(User::active()->where('role', Role::Superadmin)->count())->toBe(1);
+    });
+
+    it('refuses to let the sole active superadmin disable themselves', function () {
+        $this->actingAs($this->superadmin)
+            ->patch("/usuarios/{$this->superadmin->id}", [
+                'name' => $this->superadmin->name,
+                'email' => $this->superadmin->email,
+                'role' => 'superadmin',
+                'is_active' => false,
+            ])->assertRedirect(route('users.index'));
+
+        expect($this->superadmin->fresh()->is_active)->toBeTrue()
+            ->and(User::active()->where('role', Role::Superadmin)->count())->toBe(1);
+    });
+
+    it('still lets a user change their own name and email', function () {
+        $this->actingAs($this->admin)
+            ->patch("/usuarios/{$this->admin->id}", [
+                'name' => 'Nombre Propio Corregido',
+                'email' => 'nuevo-correo@aroma.test',
+                'role' => 'admin',
+                'is_active' => true,
+            ])->assertRedirect(route('users.index'));
+
+        $fresh = $this->admin->fresh();
+
+        expect($fresh->name)->toBe('Nombre Propio Corregido')
+            ->and($fresh->email)->toBe('nuevo-correo@aroma.test');
+    });
+
+    it('still lets a superadmin change another user role and status', function () {
+        $this->actingAs($this->superadmin)
+            ->patch("/usuarios/{$this->admin->id}", [
+                'name' => $this->admin->name,
+                'email' => $this->admin->email,
+                'role' => 'vendedor',
+                'is_active' => false,
+            ])->assertRedirect(route('users.index'));
+
+        $fresh = $this->admin->fresh();
+
+        expect($fresh->role)->toBe(Role::Vendedor)
+            ->and($fresh->is_active)->toBeFalse();
+    });
 });
 
 describe('status toggle', function () {

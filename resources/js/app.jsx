@@ -25,6 +25,7 @@ createInertiaApp({
         );
     },
     progress: {
+        // NProgress needs a literal color; keep in sync with --primary.
         color: '#1E3FB4',
     },
 });
