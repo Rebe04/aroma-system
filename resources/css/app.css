@@ -1,3 +1,196 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import 'tailwindcss';
+@import 'tw-animate-css';
+
+@import '@fontsource/poppins/400.css';
+@import '@fontsource/poppins/500.css';
+@import '@fontsource/poppins/600.css';
+@import '@fontsource/poppins/700.css';
+
+@custom-variant dark (&:is(.dark *));
+
+/* Values transcribed from the Gymove template stylesheet, with two
+   corrections: muted text and dark-mode primary both failed WCAG AA.
+   See §3.2 of the design spec. */
+:root {
+    --background: #f4f5f9;
+    --foreground: #222b40;
+    --card: #ffffff;
+    --card-foreground: #222b40;
+    --popover: #ffffff;
+    --popover-foreground: #222b40;
+
+    --primary: #1e3fb4;
+    --primary-foreground: #ffffff;
+    --primary-soft: rgb(30 63 180 / 0.1);
+
+    --secondary: #a02cfa;
+    --secondary-foreground: #ffffff;
+    --secondary-soft: rgb(160 44 250 / 0.1);
+
+    --success: #2bc155;
+    --success-foreground: #ffffff;
+    --success-soft: rgb(43 193 85 / 0.12);
+
+    --warning: #ffbc11;
+    --warning-foreground: #222b40;
+    --warning-soft: rgb(255 188 17 / 0.15);
+
+    --danger: #f94687;
+    --danger-foreground: #ffffff;
+    --danger-soft: rgb(249 70 135 / 0.12);
+
+    --info: #1ea7c5;
+    --info-foreground: #ffffff;
+    --info-soft: rgb(30 167 197 / 0.12);
+
+    --muted: #eef0f6;
+    /* Template ships #7e7e7e = 4.06:1 on white, below the 4.5:1 floor. */
+    --muted-foreground: #64748b;
+
+    --border: #e7e7e7;
+    --input: #e7e7e7;
+    --ring: #1e3fb4;
+
+    --sidebar: #ffffff;
+    --sidebar-foreground: #222b40;
+    --sidebar-border: #e7e7e7;
+    --sidebar-accent: rgb(30 63 180 / 0.08);
+    --sidebar-accent-foreground: #1e3fb4;
+
+    --brand-gradient: linear-gradient(135deg, #1e3fb4 0%, #a02cfa 100%);
+
+    --radius: 0.5rem;
+    --radius-card: 0.75rem;
+}
+
+.dark {
+    --background: #111217;
+    --foreground: #f8fafc;
+    --card: #1b1d28;
+    --card-foreground: #f8fafc;
+    --popover: #22242f;
+    --popover-foreground: #f8fafc;
+
+    /* Template lightens primary to #788CD2 = 3.25:1 on white text. */
+    --primary: #3d5af1;
+    --primary-foreground: #ffffff;
+    --primary-soft: rgb(61 90 241 / 0.18);
+
+    --secondary: #c680fc;
+    --secondary-foreground: #111217;
+    --secondary-soft: rgb(198 128 252 / 0.18);
+
+    --success: #5bd97f;
+    --success-foreground: #111217;
+    --success-soft: rgb(91 217 127 / 0.18);
+
+    --warning: #ffd770;
+    --warning-foreground: #111217;
+    --warning-soft: rgb(255 215 112 / 0.18);
+
+    --danger: #fb90b7;
+    --danger-foreground: #111217;
+    --danger-soft: rgb(251 144 183 / 0.18);
+
+    --info: #78cadc;
+    --info-foreground: #111217;
+    --info-soft: rgb(120 202 220 / 0.18);
+
+    --muted: #23262f;
+    --muted-foreground: #94a3b8;
+
+    --border: #2e313e;
+    --input: #3f4354;
+    --ring: #3d5af1;
+
+    --sidebar: #171923;
+    --sidebar-foreground: #f8fafc;
+    --sidebar-border: #2e313e;
+    --sidebar-accent: rgb(61 90 241 / 0.18);
+    --sidebar-accent-foreground: #8da2fb;
+}
+
+@theme inline {
+    --font-sans: 'Poppins', ui-sans-serif, system-ui, sans-serif;
+
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+    --color-card: var(--card);
+    --color-card-foreground: var(--card-foreground);
+    --color-popover: var(--popover);
+    --color-popover-foreground: var(--popover-foreground);
+
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-primary-soft: var(--primary-soft);
+    --color-secondary: var(--secondary);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-secondary-soft: var(--secondary-soft);
+    --color-success: var(--success);
+    --color-success-foreground: var(--success-foreground);
+    --color-success-soft: var(--success-soft);
+    --color-warning: var(--warning);
+    --color-warning-foreground: var(--warning-foreground);
+    --color-warning-soft: var(--warning-soft);
+    --color-danger: var(--danger);
+    --color-danger-foreground: var(--danger-foreground);
+    --color-danger-soft: var(--danger-soft);
+    --color-destructive: var(--danger);
+    --color-destructive-foreground: var(--danger-foreground);
+    --color-info: var(--info);
+    --color-info-foreground: var(--info-foreground);
+    --color-info-soft: var(--info-soft);
+
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-accent: var(--muted);
+    --color-accent-foreground: var(--foreground);
+    --color-border: var(--border);
+    --color-input: var(--input);
+    --color-ring: var(--ring);
+
+    --color-sidebar: var(--sidebar);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-primary: var(--primary);
+    --color-sidebar-primary-foreground: var(--primary-foreground);
+    --color-sidebar-ring: var(--ring);
+
+    --radius-sm: calc(var(--radius) - 2px);
+    --radius-md: var(--radius);
+    --radius-lg: var(--radius-card);
+    --radius-xl: calc(var(--radius-card) + 4px);
+}
+
+@layer base {
+    * {
+        @apply border-border;
+    }
+
+    body {
+        @apply bg-background text-foreground font-sans antialiased;
+        font-size: 0.875rem;
+    }
+
+    /* 16px keeps iOS from zooming the viewport when a field takes focus. */
+    @media (max-width: 767px) {
+        input,
+        select,
+        textarea {
+            font-size: 1rem;
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+            animation-duration: 0.01ms !important;
+            animation-iteration-count: 1 !important;
+            transition-duration: 0.01ms !important;
+            scroll-behavior: auto !important;
+        }
+    }
+}
