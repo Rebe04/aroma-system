@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\BranchController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\InventoryRestockController;
 use App\Http\Controllers\PerfumeController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\UserController;
@@ -47,6 +48,8 @@ Route::middleware('auth')->group(function () {
         ->parameters(['perfumes' => 'perfume'])
         ->names('perfumes')
         ->except(['show']);
+
+    Route::post('/stock/reabastecer', [InventoryRestockController::class, 'store'])->name('inventory.restock');
 });
 
 require __DIR__.'/auth.php';
