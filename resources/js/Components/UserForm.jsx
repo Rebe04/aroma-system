@@ -31,6 +31,7 @@ const SELF_ROLE_STATUS_HINT = 'Gestioná tu rol y estado desde otra cuenta admin
 export default function UserForm({
     form,
     roleOptions,
+    branchOptions = [],
     mode,
     onSubmit,
     submitLabel,
@@ -84,6 +85,23 @@ export default function UserForm({
                                 <SelectItem key={option.value} value={option.value}>
                                     {option.label}
                                 </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                </Field>
+
+                <Field id="branch_id" label="Sucursal" hint="Opcional. Define la sucursal por defecto del usuario.">
+                    <Select
+                        value={data.branch_id ? String(data.branch_id) : 'none'}
+                        onValueChange={(value) => setData('branch_id', value === 'none' ? null : Number(value))}
+                    >
+                        <SelectTrigger id="branch_id">
+                            <SelectValue placeholder="Sin sucursal" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="none">Sin sucursal</SelectItem>
+                            {branchOptions.map((option) => (
+                                <SelectItem key={option.value} value={String(option.value)}>{option.label}</SelectItem>
                             ))}
                         </SelectContent>
                     </Select>

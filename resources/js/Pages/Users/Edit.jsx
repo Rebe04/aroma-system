@@ -8,13 +8,14 @@ import ResetPasswordDialog from '@/Components/ResetPasswordDialog';
 import { Button } from '@/Components/ui/button';
 import { Card, CardContent } from '@/Components/ui/card';
 
-export default function Edit({ user, roleOptions, canResetPassword, isSelf }) {
+export default function Edit({ user, roleOptions, branchOptions, canResetPassword, isSelf }) {
     const [resetting, setResetting] = useState(false);
 
     const form = useForm({
         name: user.name,
         email: user.email,
         role: user.role,
+        branch_id: user.branch_id ?? null,
         is_active: user.is_active,
     });
 
@@ -50,6 +51,7 @@ export default function Edit({ user, roleOptions, canResetPassword, isSelf }) {
                     <UserForm
                         form={form}
                         roleOptions={roleOptions}
+                        branchOptions={branchOptions}
                         mode="edit"
                         isSelf={isSelf}
                         onSubmit={submit}

@@ -5,11 +5,12 @@ import UserForm from '@/Components/UserForm';
 import { Button } from '@/Components/ui/button';
 import { Card, CardContent } from '@/Components/ui/card';
 
-export default function Create({ roleOptions }) {
+export default function Create({ roleOptions, branchOptions }) {
     const form = useForm({
         name: '',
         email: '',
         role: roleOptions.at(-1)?.value ?? '',
+        branch_id: null,
         password: '',
         password_confirmation: '',
         is_active: true,
@@ -39,6 +40,7 @@ export default function Create({ roleOptions }) {
                     <UserForm
                         form={form}
                         roleOptions={roleOptions}
+                        branchOptions={branchOptions}
                         mode="create"
                         onSubmit={submit}
                         submitLabel="Crear usuario"
