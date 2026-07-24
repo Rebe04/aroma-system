@@ -67,6 +67,11 @@ it('lets an admin act destructively on admins and vendedores', function (string 
         ->and($this->admin->can($ability, $this->vendedor))->toBeTrue();
 })->with(['delete', 'restore', 'toggleStatus', 'resetPassword']);
 
+it('lets a superadmin act destructively on admins and vendedores', function (string $ability) {
+    expect($this->superadmin->can($ability, $this->admin))->toBeTrue()
+        ->and($this->superadmin->can($ability, $this->vendedor))->toBeTrue();
+})->with(['delete', 'restore', 'toggleStatus', 'resetPassword']);
+
 it('stops a vendedor from acting destructively on anyone', function (string $ability) {
     expect($this->vendedor->can($ability, $this->admin))->toBeFalse()
         ->and($this->vendedor->can($ability, User::factory()->vendedor()->create()))->toBeFalse();
