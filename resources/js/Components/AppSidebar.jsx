@@ -19,7 +19,6 @@ import {
     SidebarMenuButton,
     SidebarMenuItem,
 } from '@/Components/ui/sidebar';
-import { cn } from '@/lib/utils';
 
 const COMING_SOON = [
     { label: 'Productos', icon: Package },

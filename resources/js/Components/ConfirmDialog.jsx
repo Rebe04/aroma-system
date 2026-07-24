@@ -8,7 +8,6 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from '@/Components/ui/alert-dialog';
-import { cn } from '@/lib/utils';
 
 export default function ConfirmDialog({
     open,
@@ -33,10 +32,7 @@ export default function ConfirmDialog({
                     <AlertDialogAction
                         onClick={onConfirm}
                         disabled={processing}
-                        className={cn(
-                            variant === 'danger' &&
-                                'bg-danger text-danger-foreground hover:bg-danger/90',
-                        )}
+                        variant={variant === 'danger' ? 'destructive' : 'default'}
                     >
                         {confirmLabel}
                     </AlertDialogAction>
