@@ -248,10 +248,28 @@ describe('deleting and restoring', function () {
         expect(User::find($this->admin->id))->not->toBeNull();
     });
 
-    it('refuses to delete the last active superadmin', function () {
+    it('refuses an admin deleting the last active superadmin (policy)', function () {
         $this->actingAs($this->admin)
             ->delete("/usuarios/{$this->superadmin->id}")
             ->assertForbidden();
+    });
+
+    it('blocks deleting the last active superadmin', function () {
+        $other = User::factory()->superadmin()->create();
+
+        $this->actingAs($other)
+            ->patch("/usuarios/{$this->superadmin->id}/estado");
+
+        // Now only $other is active. Even a Superadmin — who has authority
+        // over every other Superadmin — may not delete the last one: this
+        // proves the integrity lock itself, not just the policy. An Admin
+        // is not used here because they never have authority over a
+        // Superadmin regardless (that would only prove the policy fires).
+        $this->actingAs($this->superadmin)
+            ->delete("/usuarios/{$other->id}")
+            ->assertSessionHasErrors('user');
+
+        expect(User::find($other->id))->not->toBeNull();
     });
 
     it('restores a soft deleted user', function () {
