@@ -1,0 +1,91 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Http\Requests\StorePerfumeRequest;
+use App\Http\Requests\UpdatePerfumeRequest;
+use App\Models\Perfume;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class PerfumeController extends Controller
+{
+    public function index(Request $request): Response
+    {
+        $this->authorize('viewAny', Perfume::class);
+
+        $search = trim((string) $request->string('search'));
+        $status = $request->string('status')->toString() ?: 'activos';
+
+        $perfumes = Perfume::query()
+            ->when($status === 'activos', fn (Builder $q) => $q->where('is_active', true))
+            ->when($status === 'inactivos', fn (Builder $q) => $q->where('is_active', false))
+            ->when($search !== '', fn (Builder $q) => $q->where(fn (Builder $inner) => $inner
+                ->where('name', 'like', "%{$search}%")
+                ->orWhere('uuid', 'like', "%{$search}%")))
+            ->orderBy('name')
+            ->paginate(15)
+            ->withQueryString()
+            ->through(fn (Perfume $perfume) => [
+                'id' => $perfume->id,
+                'uuid' => $perfume->uuid,
+                'name' => $perfume->name,
+                'description' => $perfume->description,
+                'is_active' => $perfume->is_active,
+                'created_at' => $perfume->created_at->toIso8601String(),
+            ]);
+
+        return Inertia::render('Perfumes/Index', [
+            'perfumes' => $perfumes,
+            'filters' => ['search' => $search, 'status' => $status],
+        ]);
+    }
+
+    public function create(): Response
+    {
+        $this->authorize('create', Perfume::class);
+
+        return Inertia::render('Perfumes/Create');
+    }
+
+    public function store(StorePerfumeRequest $request): RedirectResponse
+    {
+        Perfume::create($request->safe()->only(['name', 'description', 'is_active']));
+
+        return to_route('perfumes.index')->with('success', 'Perfume creado.');
+    }
+
+    public function edit(Perfume $perfume): Response
+    {
+        $this->authorize('update', $perfume);
+
+        return Inertia::render('Perfumes/Edit', [
+            'perfume' => [
+                'id' => $perfume->id,
+                'uuid' => $perfume->uuid,
+                'name' => $perfume->name,
+                'description' => $perfume->description,
+                'is_active' => $perfume->is_active,
+            ],
+        ]);
+    }
+
+    public function update(UpdatePerfumeRequest $request, Perfume $perfume): RedirectResponse
+    {
+        $perfume->update($request->safe()->only(['name', 'description', 'is_active']));
+
+        return to_route('perfumes.index')->with('success', 'Perfume actualizado.');
+    }
+
+    public function destroy(Perfume $perfume): RedirectResponse
+    {
+        $this->authorize('delete', $perfume);
+
+        $perfume->delete();
+
+        return to_route('perfumes.index')->with('success', 'Perfume eliminado.');
+    }
+}

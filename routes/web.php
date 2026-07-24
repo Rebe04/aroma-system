@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\BranchController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\PerfumeController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\UserPasswordController;
@@ -40,6 +41,11 @@ Route::middleware('auth')->group(function () {
     Route::resource('sucursales', BranchController::class)
         ->parameters(['sucursales' => 'branch'])
         ->names('branches')
+        ->except(['show']);
+
+    Route::resource('perfumes', PerfumeController::class)
+        ->parameters(['perfumes' => 'perfume'])
+        ->names('perfumes')
         ->except(['show']);
 });
 
