@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\BranchController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\InventoryLogController;
 use App\Http\Controllers\InventoryRestockController;
 use App\Http\Controllers\PerfumeController;
 use App\Http\Controllers\ProfileController;
@@ -50,6 +51,7 @@ Route::middleware('auth')->group(function () {
         ->except(['show']);
 
     Route::post('/stock/reabastecer', [InventoryRestockController::class, 'store'])->name('inventory.restock');
+    Route::get('/stock/movimientos', [InventoryLogController::class, 'index'])->name('inventory-logs.index');
 });
 
 require __DIR__.'/auth.php';
