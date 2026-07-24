@@ -3,8 +3,10 @@
 namespace App\Providers;
 
 use App\Models\Branch;
+use App\Models\Perfume;
 use App\Models\User;
 use App\Policies\BranchPolicy;
+use App\Policies\PerfumePolicy;
 use App\Policies\UserPolicy;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Vite;
@@ -27,6 +29,7 @@ class AppServiceProvider extends ServiceProvider
     {
         Gate::policy(User::class, UserPolicy::class);
         Gate::policy(Branch::class, BranchPolicy::class);
+        Gate::policy(Perfume::class, PerfumePolicy::class);
 
         Vite::prefetch(concurrency: 3);
     }
