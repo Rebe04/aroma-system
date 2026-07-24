@@ -19,12 +19,12 @@ export default function GuestLayout({ title, children }) {
                     <p className="text-3xl font-semibold leading-tight">
                         El sistema de tu perfumería, ordenado.
                     </p>
-                    <p className="text-sm text-white/80">
+                    <p className="text-sm text-white">
                         Productos, ventas, stock y caja en un solo lugar.
                     </p>
                 </div>
 
-                <p className="text-xs text-white/60">
+                <p className="text-xs text-white/95">
                     &copy; {new Date().getFullYear()} Aroma System
                 </p>
             </aside>

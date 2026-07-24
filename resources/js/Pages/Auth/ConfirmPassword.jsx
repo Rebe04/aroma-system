@@ -27,15 +27,17 @@ export default function ConfirmPassword() {
                     <Input
                         id="password"
                         type="password"
+                        name="password"
                         value={data.password}
                         autoComplete="current-password"
                         autoFocus
                         required
                         aria-invalid={Boolean(errors.password)}
+                        aria-describedby={errors.password ? 'password-error' : undefined}
                         onChange={(event) => setData('password', event.target.value)}
                     />
                     {errors.password && (
-                        <p role="alert" className="text-sm text-danger">
+                        <p id="password-error" role="alert" className="text-sm text-danger">
                             {errors.password}
                         </p>
                     )}
