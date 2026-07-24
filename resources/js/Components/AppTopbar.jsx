@@ -11,8 +11,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/Components/ui/dropdown-menu';
-import { Separator } from '@/Components/ui/separator';
-import { SidebarTrigger } from '@/Components/ui/sidebar';
+import SidebarToggle from '@/Components/SidebarToggle';
 import ThemeToggle from '@/Components/ThemeToggle';
 
 export default function AppTopbar({ title, breadcrumbs = [] }) {
@@ -22,9 +21,8 @@ export default function AppTopbar({ title, breadcrumbs = [] }) {
     const logout = () => router.post(route('logout'));
 
     return (
-        <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center gap-3 border-b border-border bg-card px-4">
-            <SidebarTrigger aria-label="Alternar menú lateral" />
-            <Separator orientation="vertical" className="h-6" />
+        <header className="sticky top-0 z-20 flex h-18 shrink-0 items-center gap-3 border-b border-border bg-card px-4 sm:px-6">
+            <SidebarToggle />
 
             <nav aria-label="Ruta de navegación" className="min-w-0 flex-1">
                 <ol className="flex items-center gap-1.5 text-sm">
@@ -47,7 +45,7 @@ export default function AppTopbar({ title, breadcrumbs = [] }) {
                             </li>
                         </Fragment>
                     ))}
-                    <li className="truncate font-semibold text-foreground" aria-current="page">
+                    <li className="truncate text-xl font-semibold text-foreground" aria-current="page">
                         {title}
                     </li>
                 </ol>

@@ -114,14 +114,27 @@ export default function Dashboard({ stats, roleDistribution, recentLogins }) {
     return (
         <AppLayout title="Dashboard">
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                <StatCard label="Total de usuarios" value={stats.total} icon={Users} tone="primary" />
-                <StatCard label="Activos" value={stats.active} icon={UserCheck} tone="success" />
-                <StatCard label="Inactivos" value={stats.inactive} icon={Ban} tone="warning" />
+                <StatCard label="Total de usuarios" value={stats.total} icon={Users} tone="primary" progress={100} />
+                <StatCard
+                    label="Activos"
+                    value={stats.active}
+                    icon={UserCheck}
+                    tone="success"
+                    progress={stats.total === 0 ? 0 : Math.round((stats.active / stats.total) * 100)}
+                />
+                <StatCard
+                    label="Inactivos"
+                    value={stats.inactive}
+                    icon={Ban}
+                    tone="warning"
+                    progress={stats.total === 0 ? 0 : Math.round((stats.inactive / stats.total) * 100)}
+                />
                 <StatCard
                     label="Administradores"
                     value={stats.administrators}
                     icon={ShieldCheck}
                     tone="secondary"
+                    progress={stats.total === 0 ? 0 : Math.round((stats.administrators / stats.total) * 100)}
                 />
             </div>
 
