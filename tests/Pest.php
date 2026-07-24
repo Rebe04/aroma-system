@@ -16,6 +16,14 @@ use Tests\TestCase;
 
 pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
+    ->beforeEach(function (): void {
+        // Feature tests render resources/views/app.blade.php via assertInertia(), and its
+        // @vite directive needs a build manifest that only exists after `npm run build`
+        // (Task 7). withoutVite() stubs that manifest so Blade can render in tests without
+        // a real frontend build — it is test infrastructure, not a workaround for a broken
+        // build, and every Feature test needs it until the frontend is built.
+        $this->withoutVite();
+    })
     ->in('Feature');
 
 /*
