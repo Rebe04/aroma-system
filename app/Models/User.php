@@ -2,20 +2,23 @@
 
 namespace App\Models;
 
-// use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Enums\Role;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Str;
 
-#[Fillable(['name', 'email', 'password'])]
+#[Fillable(['name', 'email', 'password', 'role', 'is_active'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, Notifiable;
+    use HasFactory, Notifiable, SoftDeletes;
 
     /**
      * Get the attributes that should be cast.
@@ -26,7 +29,59 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
+            'last_login_at' => 'datetime',
             'password' => 'hashed',
+            'role' => Role::class,
+            'is_active' => 'boolean',
         ];
+    }
+
+    /**
+     * Only users who are allowed to sign in.
+     *
+     * @param  Builder<User>  $query
+     */
+    public function scopeActive(Builder $query): void
+    {
+        $query->where('is_active', true);
+    }
+
+    public function isSuperadmin(): bool
+    {
+        return $this->role === Role::Superadmin;
+    }
+
+    /**
+     * Whether this user has authority over another user.
+     *
+     * Returns false for oneself on purpose: this answers "may I act on
+     * someone else", and it is what stops a user from locking themselves
+     * out. Self-service actions are authorised separately in UserPolicy.
+     */
+    public function canManage(self $target): bool
+    {
+        if ($this->id === $target->id) {
+            return false;
+        }
+
+        return match ($this->role) {
+            Role::Superadmin => true,
+            Role::Admin => ! $target->isSuperadmin(),
+            Role::Vendedor => false,
+        };
+    }
+
+    /**
+     * Up to two uppercase initials, for the avatar fallback.
+     */
+    public function initials(): string
+    {
+        return Str::of($this->name)
+            ->trim()
+            ->explode(' ')
+            ->filter()
+            ->take(2)
+            ->map(fn (string $part) => Str::upper(Str::substr($part, 0, 1)))
+            ->implode('');
     }
 }
