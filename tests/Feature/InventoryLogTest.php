@@ -34,6 +34,32 @@ it('shows the movement log to a superadmin', function () {
             ->where('logs.data.0.delta', '10.00'));
 });
 
+it('survives a soft-deleted branch or perfume in the history', function () {
+    $branch = Branch::factory()->create(['name' => 'Centro']);
+    $perfume = Perfume::factory()->create(['name' => 'Vainilla']);
+    $item = InventoryItem::factory()->create([
+        'branch_id' => $branch->id,
+        'perfume_id' => $perfume->id,
+    ]);
+    InventoryLog::factory()->create([
+        'inventory_item_id' => $item->id,
+        'user_id' => $this->superadmin->id,
+        'quantity_before' => 0,
+        'quantity_after' => 10,
+    ]);
+
+    $branch->delete();
+    $perfume->delete();
+
+    $this->actingAs($this->superadmin)
+        ->get('/stock/movimientos')
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('Inventory/Logs', false)
+            ->where('logs.data.0.branch', 'Sucursal eliminada')
+            ->where('logs.data.0.perfume', 'Perfume eliminado'));
+});
+
 it('refuses the movement log to an admin', function () {
     $this->actingAs($this->admin)->get('/stock/movimientos')->assertForbidden();
 });

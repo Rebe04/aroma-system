@@ -15,8 +15,8 @@ class InventoryLogController extends Controller
     {
         $this->authorize('viewAny', InventoryLog::class);
 
-        $branchId = (int) $request->integer('branch');
-        $perfumeId = (int) $request->integer('perfume');
+        $branchId = $request->integer('branch');
+        $perfumeId = $request->integer('perfume');
 
         $logs = InventoryLog::query()
             ->with([
@@ -32,9 +32,9 @@ class InventoryLogController extends Controller
             ->through(fn (InventoryLog $log) => [
                 'id' => $log->id,
                 'user' => $log->user?->name ?? 'Usuario eliminado',
-                'branch' => $log->inventoryItem->branch->name,
-                'perfume' => $log->inventoryItem->perfume->name,
-                'uuid' => $log->inventoryItem->perfume->uuid,
+                'branch' => $log->inventoryItem->branch?->name ?? 'Sucursal eliminada',
+                'perfume' => $log->inventoryItem->perfume?->name ?? 'Perfume eliminado',
+                'uuid' => $log->inventoryItem->perfume?->uuid,
                 'quantity_before' => $log->quantity_before,
                 'quantity_after' => $log->quantity_after,
                 'delta' => number_format((float) $log->quantity_after - (float) $log->quantity_before, 2, '.', ''),
