@@ -36,6 +36,9 @@ class LoginRequest extends FormRequest
     /**
      * Attempt to authenticate the request's credentials.
      *
+     * Soft deleted users never reach the is_active check: the SoftDeletes
+     * global scope keeps Eloquent from finding them in the first place.
+     *
      * @throws ValidationException
      */
     public function authenticate(): void
@@ -49,6 +52,20 @@ class LoginRequest extends FormRequest
                 'email' => trans('auth.failed'),
             ]);
         }
+
+        $user = Auth::user();
+
+        if (! $user->is_active) {
+            Auth::logout();
+
+            RateLimiter::hit($this->throttleKey());
+
+            throw ValidationException::withMessages([
+                'email' => 'Tu cuenta está deshabilitada. Contactá a un administrador.',
+            ]);
+        }
+
+        $user->forceFill(['last_login_at' => now()])->save();
 
         RateLimiter::clear($this->throttleKey());
     }

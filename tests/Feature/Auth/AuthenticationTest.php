@@ -39,3 +39,63 @@ test('users can logout', function () {
     $this->assertGuest();
     $response->assertRedirect('/');
 });
+
+it('refuses to sign in a disabled user', function () {
+    $user = User::factory()->inactive()->create();
+
+    $response = $this->post('/login', [
+        'email' => $user->email,
+        'password' => 'password',
+    ]);
+
+    $response->assertSessionHasErrors('email');
+    $this->assertGuest();
+});
+
+it('tells a disabled user to contact an administrator', function () {
+    $user = User::factory()->inactive()->create();
+
+    $this->post('/login', [
+        'email' => $user->email,
+        'password' => 'password',
+    ])->assertSessionHasErrors([
+        'email' => 'Tu cuenta está deshabilitada. Contactá a un administrador.',
+    ]);
+});
+
+it('refuses to sign in a soft deleted user', function () {
+    $user = User::factory()->create();
+    $user->delete();
+
+    $this->post('/login', [
+        'email' => $user->email,
+        'password' => 'password',
+    ])->assertSessionHasErrors('email');
+
+    $this->assertGuest();
+});
+
+it('stamps last_login_at on a successful sign in', function () {
+    $user = User::factory()->create();
+
+    expect($user->last_login_at)->toBeNull();
+
+    $this->post('/login', [
+        'email' => $user->email,
+        'password' => 'password',
+    ]);
+
+    $this->assertAuthenticated();
+    expect($user->fresh()->last_login_at)->not->toBeNull();
+});
+
+it('leaves last_login_at untouched when the password is wrong', function () {
+    $user = User::factory()->create();
+
+    $this->post('/login', [
+        'email' => $user->email,
+        'password' => 'wrong-password',
+    ]);
+
+    expect($user->fresh()->last_login_at)->toBeNull();
+});
