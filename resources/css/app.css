@@ -35,9 +35,11 @@
     --warning-foreground: #222b40;
     --warning-soft: rgb(255 188 17 / 0.15);
 
-    --danger: #f94687;
+    /* Template ships #f94687 = 3.36:1 (white text / as text on white), below
+       the 4.5:1 floor. Darkened to #d6165f = 5.07:1 to meet WCAG AA. */
+    --danger: #d6165f;
     --danger-foreground: #ffffff;
-    --danger-soft: rgb(249 70 135 / 0.12);
+    --danger-soft: rgb(214 22 95 / 0.12);
 
     --info: #1ea7c5;
     --info-foreground: #ffffff;

@@ -68,7 +68,7 @@ Valores extraídos del CSS real del template (`assets/css/style.css`, `:root` y 
 | `--secondary` | `#A02CFA` | `#C680FC` | violeta de marca |
 | `--success` | `#2BC155` | `#5BD97F` | |
 | `--warning` | `#FFBC11` | `#FFD770` | |
-| `--danger` | `#F94687` | `#FB90B7` | |
+| `--danger` | `#D6165F` | `#FB90B7` | ver §3.2 (light corregido) |
 | `--info` | `#1EA7C5` | `#78CADC` | |
 | `--background` | `#F4F5F9` | `#111217` | fondo de página |
 | `--card` | `#FFFFFF` | `#1B1D28` | |
