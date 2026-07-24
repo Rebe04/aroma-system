@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\BranchController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\UserController;
@@ -35,6 +36,11 @@ Route::middleware('auth')->group(function () {
     Route::patch('/usuarios/{user}/restaurar', [UserRestoreController::class, 'update'])
         ->withTrashed()
         ->name('users.restore');
+
+    Route::resource('sucursales', BranchController::class)
+        ->parameters(['sucursales' => 'branch'])
+        ->names('branches')
+        ->except(['show']);
 });
 
 require __DIR__.'/auth.php';
