@@ -1,9 +1,12 @@
 import { Link, usePage } from '@inertiajs/react';
 import {
     Boxes,
+    Contact,
     LayoutDashboard,
-    Package,
     ReceiptText,
+    ScrollText,
+    SprayCan,
+    Store,
     UserCircle,
     Users,
     Wallet,
@@ -21,11 +24,8 @@ import {
 } from '@/Components/ui/sidebar';
 
 const COMING_SOON = [
-    { label: 'Productos', icon: Package },
     { label: 'Ventas', icon: ReceiptText },
-    { label: 'Stock', icon: Boxes },
-    { label: 'Caja', icon: Wallet },
-    { label: 'Clientes', icon: UserCircle },
+    { label: 'Clientes', icon: Contact },
 ];
 
 function NavLink({ href, icon: Icon, label, active }) {
@@ -77,25 +77,46 @@ export default function AppSidebar() {
                 <SidebarGroup>
                     <SidebarGroupLabel>Principal</SidebarGroupLabel>
                     <SidebarMenu>
-                        <NavLink
-                            href={route('dashboard')}
-                            icon={LayoutDashboard}
-                            label="Dashboard"
-                            active={isActive('/dashboard')}
-                        />
+                        <NavLink href={route('dashboard')} icon={LayoutDashboard} label="Dashboard" active={isActive('/dashboard')} />
                     </SidebarMenu>
                 </SidebarGroup>
 
-                {can.viewUsers && (
+                {(can.viewUsers || can.viewBranches) && (
                     <SidebarGroup>
                         <SidebarGroupLabel>Administración</SidebarGroupLabel>
                         <SidebarMenu>
-                            <NavLink
-                                href={route('users.index')}
-                                icon={Users}
-                                label="Usuarios"
-                                active={isActive('/usuarios')}
-                            />
+                            {can.viewUsers && (
+                                <NavLink href={route('users.index')} icon={Users} label="Usuarios" active={isActive('/usuarios')} />
+                            )}
+                            {can.viewBranches && (
+                                <NavLink href={route('branches.index')} icon={Store} label="Sucursales" active={isActive('/sucursales')} />
+                            )}
+                        </SidebarMenu>
+                    </SidebarGroup>
+                )}
+
+                {(can.viewPerfumes || can.viewStock || can.viewInventoryLogs) && (
+                    <SidebarGroup>
+                        <SidebarGroupLabel>Inventario</SidebarGroupLabel>
+                        <SidebarMenu>
+                            {can.viewPerfumes && (
+                                <NavLink href={route('perfumes.index')} icon={SprayCan} label="Perfumes" active={isActive('/perfumes')} />
+                            )}
+                            {can.viewStock && route().has('inventory.index') && (
+                                <NavLink href={route('inventory.index')} icon={Boxes} label="Stock" active={current === '/stock'} />
+                            )}
+                            {can.viewInventoryLogs && (
+                                <NavLink href={route('inventory-logs.index')} icon={ScrollText} label="Movimientos" active={isActive('/stock/movimientos')} />
+                            )}
+                        </SidebarMenu>
+                    </SidebarGroup>
+                )}
+
+                {can.viewExpenses && (
+                    <SidebarGroup>
+                        <SidebarGroupLabel>Finanzas</SidebarGroupLabel>
+                        <SidebarMenu>
+                            <NavLink href={route('expenses.index')} icon={Wallet} label="Gastos" active={isActive('/gastos')} />
                         </SidebarMenu>
                     </SidebarGroup>
                 )}
@@ -125,12 +146,7 @@ export default function AppSidebar() {
 
             <SidebarFooter>
                 <SidebarMenu>
-                    <NavLink
-                        href={route('profile.edit')}
-                        icon={UserCircle}
-                        label="Mi perfil"
-                        active={isActive('/perfil')}
-                    />
+                    <NavLink href={route('profile.edit')} icon={UserCircle} label="Mi perfil" active={isActive('/perfil')} />
                 </SidebarMenu>
             </SidebarFooter>
         </Sidebar>

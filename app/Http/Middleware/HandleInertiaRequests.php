@@ -2,6 +2,11 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Branch;
+use App\Models\Expense;
+use App\Models\InventoryItem;
+use App\Models\InventoryLog;
+use App\Models\Perfume;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
@@ -49,6 +54,12 @@ class HandleInertiaRequests extends Middleware
                     'can' => [
                         'viewUsers' => $user->can('viewAny', User::class),
                         'createUsers' => $user->can('create', User::class),
+                        'viewBranches' => $user->can('viewAny', Branch::class),
+                        'viewPerfumes' => $user->can('viewAny', Perfume::class),
+                        'viewStock' => $user->can('viewAny', InventoryItem::class),
+                        'restock' => $user->can('restock', InventoryItem::class),
+                        'viewInventoryLogs' => $user->can('viewAny', InventoryLog::class),
+                        'viewExpenses' => $user->can('viewAny', Expense::class),
                     ],
                 ],
             ],

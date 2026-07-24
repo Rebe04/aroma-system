@@ -33,3 +33,22 @@ const DATE = new Intl.DateTimeFormat('es-AR', {
 export function formatDate(iso) {
     return iso ? DATE.format(new Date(iso)) : null;
 }
+
+const CURRENCY = new Intl.NumberFormat('es-AR', {
+    style: 'currency',
+    currency: 'ARS',
+    minimumFractionDigits: 2,
+});
+
+export function formatCurrency(value) {
+    return CURRENCY.format(Number(value ?? 0));
+}
+
+const OUNCES = new Intl.NumberFormat('es-AR', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+});
+
+export function formatOunces(value) {
+    return `${OUNCES.format(Number(value ?? 0))} oz`;
+}
