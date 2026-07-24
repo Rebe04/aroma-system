@@ -1,6 +1,10 @@
 <?php
 
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\UserController;
+use App\Http\Controllers\UserPasswordController;
+use App\Http\Controllers\UserRestoreController;
+use App\Http\Controllers\UserStatusController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -17,6 +21,21 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/perfil', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/perfil', [ProfileController::class, 'update'])->name('profile.update');
+
+    Route::get('/usuarios', [UserController::class, 'index'])->name('users.index');
+    Route::get('/usuarios/crear', [UserController::class, 'create'])->name('users.create');
+    Route::post('/usuarios', [UserController::class, 'store'])->name('users.store');
+    Route::get('/usuarios/{user}/editar', [UserController::class, 'edit'])->name('users.edit');
+    Route::patch('/usuarios/{user}', [UserController::class, 'update'])->name('users.update');
+    Route::delete('/usuarios/{user}', [UserController::class, 'destroy'])->name('users.destroy');
+    Route::patch('/usuarios/{user}/estado', [UserStatusController::class, 'update'])->name('users.status');
+    Route::patch('/usuarios/{user}/contrasena', [UserPasswordController::class, 'update'])->name('users.password');
+
+    // The only route that resolves soft deleted users: everything else
+    // answers 404 for them rather than acting on a deleted record.
+    Route::patch('/usuarios/{user}/restaurar', [UserRestoreController::class, 'update'])
+        ->withTrashed()
+        ->name('users.restore');
 });
 
 require __DIR__.'/auth.php';
