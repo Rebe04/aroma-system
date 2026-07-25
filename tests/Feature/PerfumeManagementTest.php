@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\RestockInventory;
 use App\Models\Branch;
 use App\Models\InventoryItem;
 use App\Models\InventoryLog;
@@ -110,6 +111,27 @@ it('rejects initial stock targeting a soft-deleted branch', function () {
         'branch_id' => $branch->id,
         'ounces' => 5,
     ])->assertSessionHasErrors('branch_id');
+});
+
+it('rolls back the perfume when seeding the initial stock fails', function () {
+    $branch = Branch::factory()->create();
+
+    // Force the stock-seeding step to blow up after the perfume row is created,
+    // proving the create is atomic — no orphan catalog entry may survive.
+    $this->mock(RestockInventory::class)
+        ->shouldReceive('add')
+        ->andThrow(new RuntimeException('seed failed'));
+
+    $this->withoutExceptionHandling();
+
+    expect(fn () => $this->actingAs($this->admin)->post('/perfumes', [
+        'name' => 'Perfume Fantasma',
+        'is_active' => true,
+        'branch_id' => $branch->id,
+        'ounces' => 5,
+    ]))->toThrow(RuntimeException::class);
+
+    expect(Perfume::where('name', 'Perfume Fantasma')->exists())->toBeFalse();
 });
 
 it('lets an admin update a perfume', function () {

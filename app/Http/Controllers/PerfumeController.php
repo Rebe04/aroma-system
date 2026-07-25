@@ -10,6 +10,7 @@ use App\Models\Perfume;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -59,20 +60,31 @@ class PerfumeController extends Controller
 
     public function store(StorePerfumeRequest $request, RestockInventory $restocker): RedirectResponse
     {
-        $perfume = Perfume::create($request->safe()->only(['name', 'description', 'is_active']));
+        $attributes = $request->safe()->only(['name', 'description', 'is_active']);
 
-        if ($request->filled('ounces')) {
+        if (! $request->filled('ounces')) {
+            Perfume::create($attributes);
+
+            return to_route('perfumes.index')->with('success', 'Perfume creado.');
+        }
+
+        // Create the catalog entry and seed its opening stock as a single unit:
+        // if recording the movement fails, the perfume is rolled back too, so we
+        // never leave an orphan catalog entry whose "initial" stock was never
+        // actually logged. RestockInventory::add opens its own transaction, which
+        // nests here as a savepoint.
+        DB::transaction(function () use ($request, $restocker, $attributes) {
+            $perfume = Perfume::create($attributes);
+
             $restocker->add(
                 branchId: (int) $request->validated('branch_id'),
                 perfumeId: $perfume->id,
                 ounces: (float) $request->validated('ounces'),
                 actorId: $request->user()->id,
             );
+        });
 
-            return to_route('perfumes.index')->with('success', 'Perfume creado con stock inicial.');
-        }
-
-        return to_route('perfumes.index')->with('success', 'Perfume creado.');
+        return to_route('perfumes.index')->with('success', 'Perfume creado con stock inicial.');
     }
 
     public function edit(Perfume $perfume): Response
