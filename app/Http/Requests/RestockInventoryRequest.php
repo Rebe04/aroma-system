@@ -17,8 +17,8 @@ class RestockInventoryRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'branch_id' => ['required', 'integer', Rule::exists('branches', 'id')->where('is_active', true)],
-            'perfume_id' => ['required', 'integer', Rule::exists('perfumes', 'id')->where('is_active', true)],
+            'branch_id' => ['required', 'integer', Rule::exists('branches', 'id')->where('is_active', true)->whereNull('deleted_at')],
+            'perfume_id' => ['required', 'integer', Rule::exists('perfumes', 'id')->where('is_active', true)->whereNull('deleted_at')],
             'ounces' => ['required', 'numeric', 'gt:0', 'max:99999.99', 'decimal:0,2'],
         ];
     }

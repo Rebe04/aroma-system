@@ -40,7 +40,9 @@ it('lets an admin record an expense with an optional quantity', function () {
     $expense = Expense::where('concept', 'Alcohol etílico')->first();
     expect($expense)->not->toBeNull()
         ->and((float) $expense->amount)->toBe(12500.50)
-        ->and($expense->user_id)->toBe($this->admin->id);
+        ->and($expense->user_id)->toBe($this->admin->id)
+        ->and((float) $expense->quantity)->toBe(5.0)
+        ->and($expense->unit)->toBe('L');
 });
 
 it('rejects an unknown category and a non-positive amount', function () {

@@ -63,3 +63,9 @@ it('survives a soft-deleted branch or perfume in the history', function () {
 it('refuses the movement log to an admin', function () {
     $this->actingAs($this->admin)->get('/stock/movimientos')->assertForbidden();
 });
+
+it('refuses the movement log to a vendedor', function () {
+    $this->actingAs(User::factory()->vendedor()->create())
+        ->get('/stock/movimientos')
+        ->assertForbidden();
+});

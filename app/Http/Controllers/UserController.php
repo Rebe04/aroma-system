@@ -143,12 +143,15 @@ class UserController extends Controller
         $data = $request->safe()->only(['name', 'email', 'role', 'is_active', 'branch_id']);
 
         if ($request->user()->is($user)) {
-            // A user may not change their own role or active status through
-            // this form. Without this, the sole active Superadmin could
-            // demote or disable themselves and brick the system, since no
-            // one else could ever restore a Superadmin. Name and email
-            // stay self-editable.
-            unset($data['role'], $data['is_active']);
+            // A user may not change their own role, active status, or
+            // branch through this form. Role/status are fixed so the sole
+            // active Superadmin could not demote or disable themselves and
+            // brick the system, since no one else could ever restore a
+            // Superadmin. Branch is fixed for the same reason a branch is
+            // an access-scoping field: letting a branch-scoped user
+            // self-reassign would let them reach another branch's stock.
+            // Name and email stay self-editable.
+            unset($data['role'], $data['is_active'], $data['branch_id']);
         } elseif ($data['role'] !== $user->role->value || $data['is_active'] === false) {
             // Belt-and-suspenders: the actor is never the target on this
             // branch, so it cannot actually zero out active Superadmins,

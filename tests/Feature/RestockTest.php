@@ -77,3 +77,17 @@ it('refuses a vendedor with no branch', function () {
         'ounces' => 3,
     ])->assertForbidden();
 });
+
+it('rejects restocking a soft-deleted branch', function () {
+    $branch = Branch::factory()->create();
+    $perfume = Perfume::factory()->create();
+    $branch->delete();
+
+    $this->actingAs(User::factory()->admin()->create())
+        ->post('/stock/reabastecer', [
+            'branch_id' => $branch->id,
+            'perfume_id' => $perfume->id,
+            'ounces' => 5,
+        ])
+        ->assertSessionHasErrors('branch_id');
+});

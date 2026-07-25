@@ -36,6 +36,22 @@ it('updates the branch of a user', function () {
     expect($vendedor->fresh()->branch_id)->toBe($this->branch->id);
 });
 
+it('ignores a branch change a user makes to their own account', function () {
+    $branchA = Branch::factory()->create();
+    $branchB = Branch::factory()->create();
+    $admin = User::factory()->admin()->create(['branch_id' => $branchA->id]);
+
+    $this->actingAs($admin)->patch("/usuarios/{$admin->id}", [
+        'name' => $admin->name,
+        'email' => $admin->email,
+        'role' => 'admin',
+        'is_active' => true,
+        'branch_id' => $branchB->id,
+    ])->assertRedirect(route('users.index'));
+
+    expect($admin->fresh()->branch_id)->toBe($branchA->id);
+});
+
 it('rejects a branch that does not exist', function () {
     $this->actingAs($this->admin)->post('/usuarios', [
         'name' => 'X',

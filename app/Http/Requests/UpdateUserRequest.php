@@ -35,7 +35,7 @@ class UpdateUserRequest extends FormRequest
             ],
             'role' => ['required', Rule::in($this->assignableRoleValues())],
             'is_active' => ['boolean'],
-            'branch_id' => ['nullable', 'integer', 'exists:branches,id'],
+            'branch_id' => ['nullable', 'integer', Rule::exists('branches', 'id')->whereNull('deleted_at')],
         ];
     }
 
