@@ -2,6 +2,7 @@ import { Loader2 } from 'lucide-react';
 import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/Components/ui/select';
 import { Switch } from '@/Components/ui/switch';
 import { Textarea } from '@/Components/ui/textarea';
 
@@ -15,7 +16,7 @@ function Field({ id, label, error, children }) {
     );
 }
 
-export default function PerfumeForm({ form, onSubmit, submitLabel, footer = null }) {
+export default function PerfumeForm({ form, onSubmit, submitLabel, branchOptions = null, footer = null }) {
     const { data, setData, processing, errors } = form;
 
     return (
@@ -35,6 +36,30 @@ export default function PerfumeForm({ form, onSubmit, submitLabel, footer = null
                     <span className="block text-xs text-muted-foreground">Solo los activos se pueden reabastecer.</span>
                 </Label>
             </div>
+
+            {branchOptions && (
+                <div className="space-y-6 rounded-lg border border-border/60 bg-muted/40 p-4">
+                    <div>
+                        <h3 className="text-sm font-medium">Stock inicial (opcional)</h3>
+                        <p className="text-xs text-muted-foreground">Si cargás onzas, se registran como el primer movimiento en la sucursal elegida.</p>
+                    </div>
+                    <Field id="branch_id" label="Sucursal" error={errors.branch_id}>
+                        <Select value={data.branch_id ? String(data.branch_id) : ''} onValueChange={(v) => setData('branch_id', v)}>
+                            <SelectTrigger id="branch_id" aria-invalid={Boolean(errors.branch_id)}>
+                                <SelectValue placeholder="Elegí una sucursal" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {branchOptions.map((b) => (
+                                    <SelectItem key={b.value} value={String(b.value)}>{b.label}</SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </Field>
+                    <Field id="ounces" label="Onzas" error={errors.ounces}>
+                        <Input id="ounces" type="number" step="0.01" min="0" value={data.ounces} aria-invalid={Boolean(errors.ounces)} onChange={(e) => setData('ounces', e.target.value)} />
+                    </Field>
+                </div>
+            )}
 
             <div className="flex flex-wrap items-center gap-3">
                 <Button type="submit" disabled={processing}>

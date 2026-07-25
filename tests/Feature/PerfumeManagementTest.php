@@ -1,5 +1,8 @@
 <?php
 
+use App\Models\Branch;
+use App\Models\InventoryItem;
+use App\Models\InventoryLog;
 use App\Models\Perfume;
 use App\Models\User;
 
@@ -37,6 +40,76 @@ it('lets an admin create a perfume and auto-assigns a uuid', function () {
 
 it('validates the name is required', function () {
     $this->actingAs($this->admin)->post('/perfumes', ['name' => ''])->assertSessionHasErrors('name');
+});
+
+it('lets an admin create a perfume with initial stock and records a movement', function () {
+    $branch = Branch::factory()->create();
+
+    $this->actingAs($this->admin)->post('/perfumes', [
+        'name' => 'Vainilla Negra',
+        'description' => 'Dulce y profundo.',
+        'is_active' => true,
+        'branch_id' => $branch->id,
+        'ounces' => 8.5,
+    ])->assertRedirect(route('perfumes.index'));
+
+    $perfume = Perfume::where('name', 'Vainilla Negra')->first();
+    expect($perfume)->not->toBeNull();
+
+    $item = InventoryItem::where('branch_id', $branch->id)->where('perfume_id', $perfume->id)->first();
+    expect($item)->not->toBeNull()
+        ->and((float) $item->quantity_oz)->toBe(8.5);
+
+    $log = InventoryLog::where('inventory_item_id', $item->id)->first();
+    expect($log)->not->toBeNull()
+        ->and((float) $log->quantity_before)->toBe(0.0)
+        ->and((float) $log->quantity_after)->toBe(8.5)
+        ->and($log->user_id)->toBe($this->admin->id);
+});
+
+it('lets an admin create a perfume without initial stock and creates no inventory item', function () {
+    $this->actingAs($this->admin)->post('/perfumes', [
+        'name' => 'Cedro Puro',
+        'is_active' => true,
+    ])->assertRedirect(route('perfumes.index'));
+
+    $perfume = Perfume::where('name', 'Cedro Puro')->first();
+    expect($perfume)->not->toBeNull();
+
+    expect(InventoryItem::where('perfume_id', $perfume->id)->exists())->toBeFalse();
+});
+
+it('requires a branch when ounces are given for initial stock', function () {
+    $this->actingAs($this->admin)->post('/perfumes', [
+        'name' => 'Rosa Salvaje',
+        'is_active' => true,
+        'ounces' => 5,
+    ])->assertSessionHasErrors('branch_id');
+
+    expect(Perfume::where('name', 'Rosa Salvaje')->exists())->toBeFalse();
+});
+
+it('rejects a non-positive amount of initial stock ounces', function () {
+    $branch = Branch::factory()->create();
+
+    $this->actingAs($this->admin)->post('/perfumes', [
+        'name' => 'Jazmín Blanco',
+        'is_active' => true,
+        'branch_id' => $branch->id,
+        'ounces' => 0,
+    ])->assertSessionHasErrors('ounces');
+});
+
+it('rejects initial stock targeting a soft-deleted branch', function () {
+    $branch = Branch::factory()->create();
+    $branch->delete();
+
+    $this->actingAs($this->admin)->post('/perfumes', [
+        'name' => 'Musgo Real',
+        'is_active' => true,
+        'branch_id' => $branch->id,
+        'ounces' => 5,
+    ])->assertSessionHasErrors('branch_id');
 });
 
 it('lets an admin update a perfume', function () {

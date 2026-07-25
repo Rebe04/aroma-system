@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\RestockInventory;
 use App\Http\Requests\StorePerfumeRequest;
 use App\Http\Requests\UpdatePerfumeRequest;
+use App\Models\Branch;
 use App\Models\Perfume;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -48,12 +50,27 @@ class PerfumeController extends Controller
     {
         $this->authorize('create', Perfume::class);
 
-        return Inertia::render('Perfumes/Create');
+        return Inertia::render('Perfumes/Create', [
+            'branchOptions' => Branch::active()->orderBy('name')->get(['id', 'name'])
+                ->map(fn (Branch $b) => ['value' => $b->id, 'label' => $b->name])
+                ->all(),
+        ]);
     }
 
-    public function store(StorePerfumeRequest $request): RedirectResponse
+    public function store(StorePerfumeRequest $request, RestockInventory $restocker): RedirectResponse
     {
-        Perfume::create($request->safe()->only(['name', 'description', 'is_active']));
+        $perfume = Perfume::create($request->safe()->only(['name', 'description', 'is_active']));
+
+        if ($request->filled('ounces')) {
+            $restocker->add(
+                branchId: (int) $request->validated('branch_id'),
+                perfumeId: $perfume->id,
+                ounces: (float) $request->validated('ounces'),
+                actorId: $request->user()->id,
+            );
+
+            return to_route('perfumes.index')->with('success', 'Perfume creado con stock inicial.');
+        }
 
         return to_route('perfumes.index')->with('success', 'Perfume creado.');
     }
