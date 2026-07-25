@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -24,6 +25,16 @@ return new class extends Migration
             $table->timestamps();
             $table->index(['user_id', 'closed_at']);
         });
+
+        // Partial unique index: at most one OPEN shift (closed_at IS NULL) per
+        // user. This is the real concurrency backstop for OpenShift — a plain
+        // lockForUpdate()->exists() check locks nothing when zero rows match,
+        // so on Postgres two concurrent opens for a user with no open shift
+        // would both pass the check and insert duplicates without this.
+        // Laravel's fluent unique() can't express a WHERE clause, so this is
+        // raw SQL using double-quoted identifiers, which both sqlite (tests)
+        // and Postgres (prod) accept.
+        DB::statement('CREATE UNIQUE INDEX "shifts_user_id_open_unique" ON "shifts" ("user_id") WHERE "closed_at" IS NULL');
     }
 
     public function down(): void

@@ -43,3 +43,9 @@ it('refuses to close an already closed shift', function () {
     $shift = Shift::factory()->closed()->create();
     app(CloseShift::class)->handle($shift, 1000, null);
 })->throws(ValidationException::class);
+
+it('the database rejects a second open shift for the same user', function () {
+    $user = User::factory()->create(['branch_id' => Branch::factory()->create()->id]);
+    Shift::factory()->create(['user_id' => $user->id]); // open (factory default)
+    Shift::factory()->create(['user_id' => $user->id]); // second open -> constraint violation
+})->throws(Illuminate\Database\QueryException::class);
