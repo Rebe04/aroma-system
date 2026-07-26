@@ -23,7 +23,7 @@ class ShiftController extends Controller
 
         $user = $request->user();
         $isManager = in_array($user->role, [Role::Superadmin, Role::Admin], true);
-        $branchId = (int) $request->integer('branch');
+        $branchId = $request->integer('branch');
 
         $shifts = Shift::query()
             ->with(['user:id,name', 'branch:id,name'])
