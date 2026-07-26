@@ -62,7 +62,7 @@ export default function Index({ supplies, filters, typeOptions, can }) {
                             <Table>
                                 <TableHeader>
                                     <TableRow>
-                                        <TableHead></TableHead>
+                                        <TableHead><span className="sr-only">Imagen</span></TableHead>
                                         <TableHead>Nombre</TableHead>
                                         <TableHead>Tipo</TableHead>
                                         <TableHead>Unidad</TableHead>
