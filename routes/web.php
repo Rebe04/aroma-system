@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\BranchController;
+use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\InventoryController;
@@ -50,6 +51,11 @@ Route::middleware('auth')->group(function () {
     Route::resource('perfumes', PerfumeController::class)
         ->parameters(['perfumes' => 'perfume'])
         ->names('perfumes')
+        ->except(['show']);
+
+    Route::resource('categorias', CategoryController::class)
+        ->parameters(['categorias' => 'category'])
+        ->names('categories')
         ->except(['show']);
 
     Route::get('/stock', [InventoryController::class, 'index'])->name('inventory.index');
