@@ -52,3 +52,26 @@ const OUNCES = new Intl.NumberFormat('es-AR', {
 export function formatOunces(value) {
     return `${OUNCES.format(Number(value ?? 0))} oz`;
 }
+
+export const OZ_IN_ML = 29.5735;
+
+export function ozToMl(oz) {
+    return Number(oz ?? 0) * OZ_IN_ML;
+}
+
+export function mlToOz(ml) {
+    return Number(ml ?? 0) / OZ_IN_ML;
+}
+
+const OZ2 = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+export function formatMl(ml) {
+    const value = Number(ml ?? 0);
+    return `${value} ml (≈ ${OZ2.format(value / OZ_IN_ML)} oz)`;
+}
+
+const QTY = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 3 });
+
+export function formatQuantity(value, unitAbbr) {
+    return `${QTY.format(Number(value ?? 0))}${unitAbbr ? ` ${unitAbbr}` : ''}`;
+}
