@@ -9,6 +9,7 @@ use App\Http\Controllers\InventoryLogController;
 use App\Http\Controllers\InventoryRestockController;
 use App\Http\Controllers\PerfumeController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\SettingController;
 use App\Http\Controllers\SupplyController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\UserPasswordController;
@@ -72,6 +73,9 @@ Route::middleware('auth')->group(function () {
         ->parameters(['gastos' => 'expense'])
         ->names('expenses')
         ->except(['show']);
+
+    Route::get('/ajustes', [SettingController::class, 'edit'])->name('settings.edit');
+    Route::patch('/ajustes', [SettingController::class, 'update'])->name('settings.update');
 });
 
 require __DIR__.'/auth.php';
