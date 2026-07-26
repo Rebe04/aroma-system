@@ -67,7 +67,7 @@ class ShiftController extends Controller
             $salesTotal = (float) $shift->sales()->sum('total');
         } else {
             $salesCount = $shift->sales_count;
-            $salesTotal = $shift->sales_total;
+            $salesTotal = (float) $shift->sales_total;
         }
 
         return Inertia::render('Shifts/Show', [
@@ -80,11 +80,11 @@ class ShiftController extends Controller
                 'closed_at' => $shift->closed_at?->toIso8601String(),
                 'is_open' => $shift->isOpen(),
                 'can_close' => $shift->isOpen() && $request->user()->can('close', $shift),
-                'opening_float' => $shift->opening_float,
+                'opening_float' => (float) $shift->opening_float,
                 'sales_count' => $salesCount,
                 'sales_total' => $salesTotal,
-                'counted_amount' => $shift->counted_amount,
-                'difference' => $shift->difference,
+                'counted_amount' => $shift->counted_amount === null ? null : (float) $shift->counted_amount,
+                'difference' => $shift->difference === null ? null : (float) $shift->difference,
                 'note' => $shift->note,
                 'sales' => $shift->sales->map(fn ($sale) => [
                     'id' => $sale->id,

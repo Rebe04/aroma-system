@@ -46,7 +46,7 @@ export default function PosLineBuilder({ containers, perfumes, pheromonePricePer
         const total = perfume
             ? roundedOz * Number(perfume.price_per_oz ?? 0) + Number(container?.price ?? 0) + wholeDrops * Number(pheromonePricePerDrop)
             : 0;
-        onAdd({ id: `${Date.now()}-${Math.round(roundedOz * 100)}`, container, perfume, ounces: roundedOz, drops: wholeDrops, lineTotal: total });
+        onAdd({ id: crypto.randomUUID(), container, perfume, ounces: roundedOz, drops: wholeDrops, lineTotal: total });
         setPerfumeId('');
         // Re-prefill from the still-selected container instead of clearing
         // to '' — chooseContainer only re-runs on a Select value *change*, so

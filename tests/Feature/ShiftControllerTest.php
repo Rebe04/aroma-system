@@ -7,6 +7,7 @@ use App\Models\Branch;
 use App\Models\Category;
 use App\Models\InventoryItem;
 use App\Models\Perfume;
+use App\Models\Sale;
 use App\Models\Setting;
 use App\Models\Shift;
 use App\Models\Supply;
@@ -28,6 +29,27 @@ it('closes an open shift', function () {
         ->patch(route('shifts.close', $shift), ['counted_amount' => 1000, 'note' => 'cierre'])
         ->assertRedirect(route('shifts.show', $shift));
     expect($shift->fresh()->isOpen())->toBeFalse();
+});
+
+it('keeps the closed-shift figures as floats, not decimal-cast strings', function () {
+    // Non-round amounts so a leftover decimal:2 string (e.g. "750.25") would
+    // still decode as a JSON string rather than accidentally passing as a
+    // whole-number float/int ambiguity (JSON has no separate int/float wire
+    // type once the fraction is .00).
+    $user = User::factory()->create(['role' => Role::Vendedor, 'branch_id' => Branch::factory()->create()->id]);
+    $shift = app(OpenShift::class)->handle($user, 1234.56);
+    Sale::factory()->for($shift)->create(['total' => 750.25]);
+    $this->actingAs($user)->patch(route('shifts.close', $shift), ['counted_amount' => 2000.75]);
+
+    $this->actingAs($user)
+        ->get(route('shifts.show', $shift))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('Shifts/Show', false)
+            ->whereType('shift.opening_float', 'double')
+            ->whereType('shift.sales_total', 'double')
+            ->whereType('shift.counted_amount', 'double')
+            ->whereType('shift.difference', 'double'));
 });
 
 it('lets a vendedor see only their own shifts', function () {
