@@ -7,9 +7,18 @@ use App\Models\Category;
 use App\Models\InventoryItem;
 use App\Models\Perfume;
 use App\Models\Sale;
+use App\Models\Setting;
 use App\Models\Supply;
 use App\Models\SupplyInventoryItem;
 use App\Models\User;
+
+// Setting::$memo is a static, process-lifetime cache that RefreshDatabase's
+// transaction rollback does not touch (see the identical comment in
+// RegisterSaleTest.php, which hit this first) — reset it so a designated
+// supply id set by one test here can't leak into the next.
+afterEach(function (): void {
+    (new ReflectionProperty(Setting::class, 'memo'))->setValue(null, null);
+});
 
 it('shows the open-shift panel when no shift is open', function () {
     $user = User::factory()->create(['role' => Role::Vendedor, 'branch_id' => Branch::factory()->create()->id]);
@@ -48,6 +57,42 @@ it('shows the branch catalog for an open shift, with price_per_oz normalized to 
             ->where('catalog.pheromonePricePerDrop', 0)
             ->where('catalog.designated.alcohol', null)
             ->where('catalog.designated.pheromone', null));
+});
+
+it('sends the designated supply unit alongside its quantity, so the client can gate its shortage warning the same way RegisterSale gates the deduction', function () {
+    $branch = Branch::factory()->create();
+    $user = User::factory()->create(['role' => Role::Vendedor, 'branch_id' => $branch->id]);
+    app(OpenShift::class)->handle($user, 1000);
+    $alcohol = Supply::factory()->alcohol()->create(); // litros
+    $pheromone = Supply::factory()->pheromone()->create(); // gotas
+    Setting::set('alcohol_supply_id', (string) $alcohol->id);
+    Setting::set('pheromone_supply_id', (string) $pheromone->id);
+    SupplyInventoryItem::factory()->create(['branch_id' => $branch->id, 'supply_id' => $alcohol->id, 'quantity' => 5]);
+    SupplyInventoryItem::factory()->create(['branch_id' => $branch->id, 'supply_id' => $pheromone->id, 'quantity' => 100]);
+
+    $this->actingAs($user)->get(route('pos.index'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('Pos/Index', false)
+            ->where('catalog.designated.alcohol.quantity', 5)
+            ->where('catalog.designated.alcohol.unit', 'litro')
+            ->where('catalog.designated.pheromone.quantity', 100)
+            ->where('catalog.designated.pheromone.unit', 'gota'));
+});
+
+it('does not designate a supply whose id no longer resolves to a supply', function () {
+    $branch = Branch::factory()->create();
+    $user = User::factory()->create(['role' => Role::Vendedor, 'branch_id' => $branch->id]);
+    app(OpenShift::class)->handle($user, 1000);
+    $deleted = Supply::factory()->alcohol()->create();
+    Setting::set('alcohol_supply_id', (string) $deleted->id);
+    $deleted->delete();
+
+    $this->actingAs($user)->get(route('pos.index'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('Pos/Index', false)
+            ->where('catalog.designated.alcohol', null));
 });
 
 it('registers a sale against the open shift and deducts stock', function () {

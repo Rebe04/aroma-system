@@ -36,8 +36,25 @@ export default function PosLineBuilder({ containers, perfumes, pheromonePricePer
 
     const add = () => {
         if (!canAdd) return;
-        onAdd({ id: `${Date.now()}-${Math.round(oz * 100)}`, container, perfume, ounces: oz, drops: nDrops, lineTotal });
-        setPerfumeId(''); setOunces(''); setDrops('0'); setSearch('');
+        // Coerce at the point of entry: the native step="0.01"/step="1" only
+        // constrains a real form submit, and Agregar is a plain button, so a
+        // typed "1.125" or "2.5" drops would otherwise reach the cart looking
+        // fine and only fail server-side validation (decimal:0,2 / integer)
+        // with no recourse for the cashier.
+        const roundedOz = Number(oz.toFixed(2));
+        const wholeDrops = Math.trunc(nDrops);
+        const total = perfume
+            ? roundedOz * Number(perfume.price_per_oz ?? 0) + Number(container?.price ?? 0) + wholeDrops * Number(pheromonePricePerDrop)
+            : 0;
+        onAdd({ id: `${Date.now()}-${Math.round(roundedOz * 100)}`, container, perfume, ounces: roundedOz, drops: wholeDrops, lineTotal: total });
+        setPerfumeId('');
+        // Re-prefill from the still-selected container instead of clearing
+        // to '' — chooseContainer only re-runs on a Select value *change*, so
+        // without this the prefill only ever worked for the first line after
+        // picking a container (e.g. two different extracts in the same 100ml
+        // bottle would leave Onzas empty and Agregar disabled on the second).
+        setOunces(container ? mlToOz(container.capacity_ml).toFixed(2) : '');
+        setDrops('0'); setSearch('');
     };
 
     return (
@@ -60,11 +77,11 @@ export default function PosLineBuilder({ containers, perfumes, pheromonePricePer
                 <Label htmlFor="pos-search">Extracto</Label>
                 <Input id="pos-search" value={search} placeholder="Buscar extracto…" onChange={(e) => setSearch(e.target.value)} />
                 <Select value={perfumeId} onValueChange={setPerfumeId}>
-                    <SelectTrigger><SelectValue placeholder="Elegí un extracto" /></SelectTrigger>
+                    <SelectTrigger id="pos-perfume" aria-label="Extracto"><SelectValue placeholder="Elegí un extracto" /></SelectTrigger>
                     <SelectContent>
                         {filteredPerfumes.map((p) => (
                             <SelectItem key={p.id} value={String(p.id)}>
-                                {p.name} · {formatCurrency(p.price_per_oz)}/oz · {formatOunces(p.quantity_oz)}
+                                {p.name} · {p.category ?? 'Sin categoría'} · {formatCurrency(p.price_per_oz)}/oz · {formatOunces(p.quantity_oz)}
                             </SelectItem>
                         ))}
                     </SelectContent>

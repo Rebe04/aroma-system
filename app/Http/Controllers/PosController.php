@@ -64,6 +64,14 @@ class PosController extends Controller
 
         $alcoholId = Setting::get('alcohol_supply_id');
         $pheromoneId = Setting::get('pheromone_supply_id');
+        // Fetched (not just the raw id) so the POS can send along the unit the
+        // designated supply is actually stocked in — RegisterSale only ever
+        // deducts alcohol fill when it's Liter/Milliliter and drops when it's
+        // Drop, silently skipping (with a logged warning) anything else. The
+        // client mirrors that same unit gate so it never warns about a
+        // shortage the server would not have touched in the first place.
+        $alcoholSupply = $alcoholId === null ? null : Supply::find((int) $alcoholId);
+        $pheromoneSupply = $pheromoneId === null ? null : Supply::find((int) $pheromoneId);
 
         return Inertia::render('Pos/Index', [
             'openShift' => [
@@ -80,8 +88,14 @@ class PosController extends Controller
                 'containers' => $containers,
                 'pheromonePricePerDrop' => (float) Setting::get('pheromone_price_per_drop', '0'),
                 'designated' => [
-                    'alcohol' => $alcoholId === null ? null : ['quantity' => (float) ($supplyStock[(int) $alcoholId] ?? 0)],
-                    'pheromone' => $pheromoneId === null ? null : ['quantity' => (float) ($supplyStock[(int) $pheromoneId] ?? 0)],
+                    'alcohol' => $alcoholSupply === null ? null : [
+                        'quantity' => (float) ($supplyStock[$alcoholSupply->id] ?? 0),
+                        'unit' => $alcoholSupply->unit->value,
+                    ],
+                    'pheromone' => $pheromoneSupply === null ? null : [
+                        'quantity' => (float) ($supplyStock[$pheromoneSupply->id] ?? 0),
+                        'unit' => $pheromoneSupply->unit->value,
+                    ],
                 ],
             ],
         ]);

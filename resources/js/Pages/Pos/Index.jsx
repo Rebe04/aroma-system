@@ -1,6 +1,7 @@
 import { router } from '@inertiajs/react';
 import { useState } from 'react';
 import { DoorClosed } from 'lucide-react';
+import { toast } from 'sonner';
 import AppLayout from '@/Layouts/AppLayout';
 import PageHeader from '@/Components/PageHeader';
 import OpenShiftPanel from '@/Components/OpenShiftPanel';
@@ -10,21 +11,40 @@ import StockWarningDialog from '@/Components/StockWarningDialog';
 import CloseShiftDialog from '@/Components/CloseShiftDialog';
 import { Button } from '@/Components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
-import { formatCurrency, relativeTime } from '@/lib/format';
+import { formatCurrency, ozToMl, relativeTime } from '@/lib/format';
+
+// Mirrors the serialized ->value strings of App\Enums\SupplyUnit (see
+// app/Enums/SupplyUnit.php) — not new literals, just the same wire values
+// PosController sends for a designated supply's unit.
+const SUPPLY_UNIT = { DROP: 'gota', LITER: 'litro', MILLILITER: 'ml' };
 
 function detectShortages(lines, designated) {
     const short = new Set();
-    const ozByPerfume = {}; const unitsByContainer = {}; let drops = 0;
+    const ozByPerfume = {}; const unitsByContainer = {}; let drops = 0; let fillMl = 0;
     for (const l of lines) {
         ozByPerfume[l.perfume.id] = (ozByPerfume[l.perfume.id] ?? 0) + l.ounces;
         unitsByContainer[l.container.id] = (unitsByContainer[l.container.id] ?? 0) + 1;
         drops += l.drops;
+        fillMl += Math.max(0, Number(l.container.capacity_ml) - ozToMl(l.ounces));
     }
     for (const l of lines) {
         if (ozByPerfume[l.perfume.id] > Number(l.perfume.quantity_oz)) short.add(l.perfume.name);
         if (unitsByContainer[l.container.id] > Number(l.container.quantity)) short.add(l.container.name);
     }
-    if (designated?.pheromone && drops > Number(designated.pheromone.quantity)) short.add('Feromonas');
+    // Only warn when the designated supply is stocked in a unit the server
+    // actually consumes from — RegisterSale.php deducts pheromone drops only
+    // when the supply's unit is Drop, and alcohol fill only when it's
+    // Liter/Milliliter, silently skipping (with a logged warning) anything
+    // else. Warning here about a unit the server would never touch would be
+    // a guaranteed-false alarm that trains cashiers to click through it.
+    if (designated?.pheromone && designated.pheromone.unit === SUPPLY_UNIT.DROP && drops > Number(designated.pheromone.quantity)) {
+        short.add('Feromonas');
+    }
+    if (designated?.alcohol) {
+        const unit = designated.alcohol.unit;
+        const amount = unit === SUPPLY_UNIT.LITER ? fillMl / 1000 : unit === SUPPLY_UNIT.MILLILITER ? fillMl : null;
+        if (amount !== null && amount > Number(designated.alcohol.quantity)) short.add('Alcohol');
+    }
     return [...short];
 }
 
@@ -50,6 +70,10 @@ export default function Index({ openShift, canOpen, catalog }) {
         }, {
             preserveScroll: true,
             onSuccess: () => { setLines([]); setWarning(null); },
+            onError: (errors) => {
+                const message = Object.values(errors)[0];
+                if (message) toast.error(message);
+            },
             onFinish: () => setProcessing(false),
         });
     };
