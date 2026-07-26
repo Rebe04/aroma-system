@@ -138,6 +138,26 @@ it('reports supplies, out_of_stock and negative stock counts for the branch', fu
             ->where('stats.negative', 1));
 });
 
+it('excludes a soft-deleted supply from the stock screen and its stats', function () {
+    $branch = Branch::factory()->create();
+    $alive = Supply::factory()->alcohol()->create();
+    $deleted = Supply::factory()->container()->create();
+    SupplyInventoryItem::factory()->create(['branch_id' => $branch->id, 'supply_id' => $alive->id, 'quantity' => 5]);
+    SupplyInventoryItem::factory()->create(['branch_id' => $branch->id, 'supply_id' => $deleted->id, 'quantity' => 20]);
+
+    $deleted->delete();
+
+    $this->actingAs(User::factory()->create(['role' => Role::Admin]))
+        ->get(route('supply-inventory.index', ['branch' => $branch->id]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('stats.supplies', 1)
+            ->where('stats.out_of_stock', 0)
+            ->where('stats.negative', 0)
+            ->has('items.data', 1)
+            ->where('items.data.0.name', $alive->name));
+});
+
 it('locks a vendedor to their own branch on the supply stock screen', function () {
     $own = Branch::factory()->create();
     $other = Branch::factory()->create();

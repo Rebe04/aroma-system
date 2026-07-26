@@ -41,6 +41,11 @@ class SupplyInventoryController extends Controller
             $base = SupplyInventoryItem::query()
                 ->join('supplies', 'supplies.id', '=', 'supply_inventory_items.supply_id')
                 ->where('supply_inventory_items.branch_id', $selectedBranch->id)
+                // A query-builder join carries no global scope, so a soft-deleted
+                // supply would otherwise stay in every count below and in the row
+                // list, even though ->with('supply') (Eloquent, scoped) would
+                // resolve it to null.
+                ->whereNull('supplies.deleted_at')
                 ->when($typeEnum !== null, fn ($q) => $q->where('supplies.type', $type));
 
             // "Sin stock" (out_of_stock) is <= 0 — nothing sellable left. It
