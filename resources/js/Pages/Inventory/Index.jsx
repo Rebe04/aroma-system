@@ -7,6 +7,8 @@ import EmptyState from '@/Components/EmptyState';
 import StatCard from '@/Components/StatCard';
 import ListSearch from '@/Components/ListSearch';
 import RestockDialog from '@/Components/RestockDialog';
+import AdjustStockDialog from '@/Components/AdjustStockDialog';
+import StockTabs from '@/Components/StockTabs';
 import NewPerfumeDialog from '@/Components/NewPerfumeDialog';
 import { Button } from '@/Components/ui/button';
 import { Card, CardContent } from '@/Components/ui/card';
@@ -14,8 +16,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/Components/ui/table';
 import { formatOunces } from '@/lib/format';
 
-export default function Index({ branches, selectedBranchId, items, stats, filters, canSwitchBranch, canManagePerfumes, restock, categoryOptions }) {
+export default function Index({ branches, selectedBranchId, items, stats, filters, canSwitchBranch, canManagePerfumes, canAdjust, restock, categoryOptions }) {
     const [restocking, setRestocking] = useState(null);
+    const [adjusting, setAdjusting] = useState(null);
     const [creating, setCreating] = useState(false);
 
     const changeBranch = (value) => router.get(route('inventory.index'), { branch: value }, { preserveState: false });
@@ -48,6 +51,8 @@ export default function Index({ branches, selectedBranchId, items, stats, filter
                 </Card>
             ) : (
                 <>
+                    <StockTabs active="extractos" branchId={selectedBranchId} />
+
                     <div className="grid gap-4 sm:grid-cols-3">
                         <StatCard label="Extractos" value={stats.perfumes} icon={SprayCan} tone="primary" />
                         <StatCard label="Total en onzas" value={formatOunces(stats.total_oz)} icon={Boxes} tone="info" />
@@ -69,7 +74,7 @@ export default function Index({ branches, selectedBranchId, items, stats, filter
                                             <TableHead>Código</TableHead>
                                             <TableHead>Perfume</TableHead>
                                             <TableHead className="text-right">Onzas</TableHead>
-                                            {restock && <TableHead className="w-32 text-right"><span className="sr-only">Reabastecer</span></TableHead>}
+                                            {(restock || canAdjust) && <TableHead className="w-40 text-right"><span className="sr-only">Acciones</span></TableHead>}
                                         </TableRow>
                                     </TableHeader>
                                     <TableBody>
@@ -78,11 +83,20 @@ export default function Index({ branches, selectedBranchId, items, stats, filter
                                                 <TableCell><code className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">{item.uuid.slice(0, 8)}</code></TableCell>
                                                 <TableCell className="font-medium">{item.name}</TableCell>
                                                 <TableCell className="text-right tabular-nums">{formatOunces(item.quantity_oz)}</TableCell>
-                                                {restock && (
+                                                {(restock || canAdjust) && (
                                                     <TableCell className="text-right">
-                                                        <Button size="sm" variant="outline" onClick={() => setRestocking(item)}>
-                                                            <Plus className="size-4" />Reabastecer
-                                                        </Button>
+                                                        <div className="flex justify-end gap-2">
+                                                            {restock && (
+                                                                <Button size="sm" variant="outline" onClick={() => setRestocking(item)}>
+                                                                    <Plus className="size-4" />Reabastecer
+                                                                </Button>
+                                                            )}
+                                                            {canAdjust && (
+                                                                <Button size="sm" variant="outline" onClick={() => setAdjusting(item)}>
+                                                                    Ajustar
+                                                                </Button>
+                                                            )}
+                                                        </div>
                                                     </TableCell>
                                                 )}
                                             </TableRow>
@@ -96,6 +110,7 @@ export default function Index({ branches, selectedBranchId, items, stats, filter
             )}
 
             {restocking && <RestockDialog branchId={selectedBranchId} perfume={restocking} onClose={() => setRestocking(null)} />}
+            {adjusting && <AdjustStockDialog kind="extract" branchId={selectedBranchId} item={{ name: adjusting.name, perfume_id: adjusting.perfume_id }} onClose={() => setAdjusting(null)} />}
             {creating && <NewPerfumeDialog branchId={selectedBranchId} categoryOptions={categoryOptions} onClose={() => setCreating(false)} />}
         </AppLayout>
     );

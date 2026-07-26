@@ -70,6 +70,7 @@ class InventoryController extends Controller
             'filters' => ['search' => $search],
             'canSwitchBranch' => $canSwitchBranch,
             'canManagePerfumes' => $canManagePerfumes,
+            'canAdjust' => $actor->can('adjust', InventoryItem::class),
             'restock' => $actor->can('restock', InventoryItem::class),
             // Only fetched for actors who can actually open NewPerfumeDialog —
             // that dialog is the sole consumer of this prop.
