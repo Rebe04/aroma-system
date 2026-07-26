@@ -8,7 +8,9 @@ use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\InventoryLogController;
 use App\Http\Controllers\InventoryRestockController;
 use App\Http\Controllers\PerfumeController;
+use App\Http\Controllers\PosController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\SaleController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\ShiftController;
 use App\Http\Controllers\SupplyController;
@@ -82,6 +84,9 @@ Route::middleware('auth')->group(function () {
     Route::post('/turnos/abrir', [ShiftController::class, 'open'])->name('shifts.open');
     Route::get('/turnos/{shift}', [ShiftController::class, 'show'])->name('shifts.show');
     Route::patch('/turnos/{shift}/cerrar', [ShiftController::class, 'close'])->name('shifts.close');
+
+    Route::get('/ventas', [PosController::class, 'index'])->name('pos.index');
+    Route::post('/ventas', [SaleController::class, 'store'])->name('sales.store');
 });
 
 require __DIR__.'/auth.php';
