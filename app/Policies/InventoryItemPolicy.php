@@ -29,4 +29,13 @@ class InventoryItemPolicy
 
         return $actor->role === Role::Vendedor && $actor->branch_id !== null;
     }
+
+    /**
+     * Only Superadmin and Admin may set an absolute quantity (reconcile
+     * physical vs system, record mermas). A Vendedor can add but never lower.
+     */
+    public function adjust(User $actor): bool
+    {
+        return in_array($actor->role, [Role::Superadmin, Role::Admin], true);
+    }
 }

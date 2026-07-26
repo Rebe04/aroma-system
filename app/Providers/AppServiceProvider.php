@@ -3,16 +3,28 @@
 namespace App\Providers;
 
 use App\Models\Branch;
+use App\Models\Category;
 use App\Models\Expense;
 use App\Models\InventoryItem;
 use App\Models\InventoryLog;
 use App\Models\Perfume;
+use App\Models\Sale;
+use App\Models\Setting;
+use App\Models\Shift;
+use App\Models\Supply;
+use App\Models\SupplyInventoryItem;
 use App\Models\User;
 use App\Policies\BranchPolicy;
+use App\Policies\CategoryPolicy;
 use App\Policies\ExpensePolicy;
 use App\Policies\InventoryItemPolicy;
 use App\Policies\InventoryLogPolicy;
 use App\Policies\PerfumePolicy;
+use App\Policies\SalePolicy;
+use App\Policies\SettingPolicy;
+use App\Policies\ShiftPolicy;
+use App\Policies\SupplyInventoryItemPolicy;
+use App\Policies\SupplyPolicy;
 use App\Policies\UserPolicy;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Vite;
@@ -39,6 +51,12 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(InventoryItem::class, InventoryItemPolicy::class);
         Gate::policy(InventoryLog::class, InventoryLogPolicy::class);
         Gate::policy(Expense::class, ExpensePolicy::class);
+        Gate::policy(Category::class, CategoryPolicy::class);
+        Gate::policy(Supply::class, SupplyPolicy::class);
+        Gate::policy(Setting::class, SettingPolicy::class);
+        Gate::policy(Shift::class, ShiftPolicy::class);
+        Gate::policy(Sale::class, SalePolicy::class);
+        Gate::policy(SupplyInventoryItem::class, SupplyInventoryItemPolicy::class);
 
         Vite::prefetch(concurrency: 3);
     }
