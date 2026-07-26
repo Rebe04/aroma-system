@@ -72,7 +72,7 @@ it('lets only managers view, create, update and delete settings', function () {
         ->and($vendedor->can('delete', Setting::class))->toBeFalse();
 });
 
-it('lets everyone view the shifts index, narrowed to their own by the controller', function () {
+it('passes the viewAny gate for everyone; narrowing to own shifts happens in the controller, not here', function () {
     $admin = User::factory()->create(['role' => Role::Admin]);
     $vendedor = User::factory()->create(['role' => Role::Vendedor, 'branch_id' => Branch::factory()->create()->id]);
 
