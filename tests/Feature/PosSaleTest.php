@@ -163,6 +163,22 @@ it('rejects a line with zero ounces', function () {
     expect(Sale::count())->toBe(0);
 });
 
+it('rejects a cart with more than 100 items', function () {
+    $branch = Branch::factory()->create();
+    $user = User::factory()->create(['role' => Role::Vendedor, 'branch_id' => $branch->id]);
+    app(OpenShift::class)->handle($user, 1000);
+    $category = Category::create(['name' => 'Diseñador', 'price_per_oz' => 20]);
+    $perfume = Perfume::factory()->create(['category_id' => $category->id]);
+    $container = Supply::factory()->container(100, 0)->create();
+
+    $line = ['container_id' => $container->id, 'perfume_id' => $perfume->id, 'ounces' => 1, 'pheromone_drops' => 0];
+
+    $this->actingAs($user)->post(route('sales.store'), [
+        'items' => array_fill(0, 101, $line),
+    ])->assertSessionHasErrors('items');
+    expect(Sale::count())->toBe(0);
+});
+
 it('rejects a line referencing an unknown perfume', function () {
     $branch = Branch::factory()->create();
     $user = User::factory()->create(['role' => Role::Vendedor, 'branch_id' => $branch->id]);
