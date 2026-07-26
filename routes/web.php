@@ -10,6 +10,7 @@ use App\Http\Controllers\InventoryRestockController;
 use App\Http\Controllers\PerfumeController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SettingController;
+use App\Http\Controllers\ShiftController;
 use App\Http\Controllers\SupplyController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\UserPasswordController;
@@ -76,6 +77,11 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/ajustes', [SettingController::class, 'edit'])->name('settings.edit');
     Route::patch('/ajustes', [SettingController::class, 'update'])->name('settings.update');
+
+    Route::get('/turnos', [ShiftController::class, 'index'])->name('shifts.index');
+    Route::post('/turnos/abrir', [ShiftController::class, 'open'])->name('shifts.open');
+    Route::get('/turnos/{shift}', [ShiftController::class, 'show'])->name('shifts.show');
+    Route::patch('/turnos/{shift}/cerrar', [ShiftController::class, 'close'])->name('shifts.close');
 });
 
 require __DIR__.'/auth.php';
