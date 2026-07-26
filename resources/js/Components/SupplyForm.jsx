@@ -25,6 +25,18 @@ export default function SupplyForm({ form, onSubmit, submitLabel, typeOptions, u
     const [preview, setPreview] = useState(null);
     const isContainer = data.type === CONTAINER;
 
+    // Switching away from envase must not leave capacity_ml/price/image
+    // populated: they'd still be submitted even though the fields are
+    // hidden, so a stray image could attach to e.g. an Alcohol supply and
+    // later render in a thumbnail column meant for envases.
+    const chooseType = (value) => {
+        setData((current) => ({
+            ...current,
+            type: value,
+            ...(value !== CONTAINER ? { capacity_ml: '', price: '', image: null } : {}),
+        }));
+    };
+
     useEffect(() => {
         if (!data.image) {
             setPreview(null);
@@ -39,7 +51,7 @@ export default function SupplyForm({ form, onSubmit, submitLabel, typeOptions, u
         <form onSubmit={onSubmit} className="space-y-6">
             <div className="grid gap-6 sm:grid-cols-2">
                 <Field id="type" label="Tipo" error={errors.type}>
-                    <Select value={data.type} onValueChange={(v) => setData('type', v)}>
+                    <Select value={data.type} onValueChange={chooseType}>
                         <SelectTrigger id="type" aria-invalid={Boolean(errors.type)}><SelectValue placeholder="Elegí un tipo" /></SelectTrigger>
                         <SelectContent>
                             {typeOptions.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
