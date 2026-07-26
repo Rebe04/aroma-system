@@ -60,6 +60,16 @@ class ShiftController extends Controller
 
         $shift->load(['user:id,name', 'branch:id,name', 'sales' => fn ($q) => $q->latest('id'), 'sales.items.perfume:id,name', 'sales.items.container:id,name']);
 
+        // For open shifts, compute live sales figures from the relationship.
+        // For closed shifts, use the persisted arqueo values.
+        if ($shift->isOpen()) {
+            $salesCount = $shift->sales()->count();
+            $salesTotal = (float) $shift->sales()->sum('total');
+        } else {
+            $salesCount = $shift->sales_count;
+            $salesTotal = $shift->sales_total;
+        }
+
         return Inertia::render('Shifts/Show', [
             'shift' => [
                 'id' => $shift->id,
@@ -70,8 +80,8 @@ class ShiftController extends Controller
                 'closed_at' => $shift->closed_at?->toIso8601String(),
                 'is_open' => $shift->isOpen(),
                 'opening_float' => $shift->opening_float,
-                'sales_count' => $shift->sales_count,
-                'sales_total' => $shift->sales_total,
+                'sales_count' => $salesCount,
+                'sales_total' => $salesTotal,
                 'counted_amount' => $shift->counted_amount,
                 'difference' => $shift->difference,
                 'note' => $shift->note,

@@ -1,9 +1,16 @@
 <?php
 
 use App\Actions\OpenShift;
+use App\Actions\RegisterSale;
 use App\Enums\Role;
 use App\Models\Branch;
+use App\Models\Category;
+use App\Models\InventoryItem;
+use App\Models\Perfume;
+use App\Models\Setting;
 use App\Models\Shift;
+use App\Models\Supply;
+use App\Models\SupplyInventoryItem;
 use App\Models\User;
 
 it('opens a shift from the POS and redirects to ventas', function () {
@@ -65,4 +72,45 @@ it('lets a manager see every user\'s shifts in the index', function () {
         ->assertInertia(fn ($page) => $page
             ->component('Shifts/Index', false)
             ->has('shifts.data', 2));
+});
+
+it('shows live sales count and total for an open shift in the detail view', function () {
+    // Setup branch, user, and shift
+    $branch = Branch::factory()->create();
+    $user = User::factory()->create(['role' => Role::Vendedor, 'branch_id' => $branch->id]);
+    $shift = app(OpenShift::class)->handle($user, 1000);
+
+    // Setup products and inventory
+    $category = Category::create(['name' => 'Test', 'price_per_oz' => 20]);
+    $perfume = Perfume::factory()->create(['category_id' => $category->id]);
+    $container = Supply::factory()->container(100, 0)->create();
+    $alcohol = Supply::factory()->alcohol()->create();
+    $pheromone = Supply::factory()->pheromone()->create();
+
+    InventoryItem::factory()->create(['branch_id' => $branch->id, 'perfume_id' => $perfume->id, 'quantity_oz' => 10]);
+    SupplyInventoryItem::factory()->create(['branch_id' => $branch->id, 'supply_id' => $container->id, 'quantity' => 10]);
+    SupplyInventoryItem::factory()->create(['branch_id' => $branch->id, 'supply_id' => $alcohol->id, 'quantity' => 5]);
+    SupplyInventoryItem::factory()->create(['branch_id' => $branch->id, 'supply_id' => $pheromone->id, 'quantity' => 100]);
+
+    Setting::set('alcohol_supply_id', (string) $alcohol->id);
+    Setting::set('pheromone_supply_id', (string) $pheromone->id);
+    Setting::set('pheromone_price_per_drop', '500');
+
+    // Register a sale
+    $result = app(RegisterSale::class)->handle($user, [
+        ['container_id' => $container->id, 'perfume_id' => $perfume->id, 'ounces' => 2, 'pheromone_drops' => 0],
+    ]);
+    $sale = $result['sale'];
+
+    // View the shift detail and verify live sales are reflected
+    $this->actingAs($user)
+        ->get(route('shifts.show', $shift))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('Shifts/Show', false)
+            ->where('shift.sales_count', 1)
+            ->where('shift.sales_total', 40));
+
+    // Reset Setting cache for cleanup
+    (new ReflectionProperty(Setting::class, 'memo'))->setValue(null, null);
 });

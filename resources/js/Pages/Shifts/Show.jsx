@@ -21,7 +21,7 @@ export default function Show({ shift }) {
     const getDifferenceLabel = (difference) => {
         if (difference === null || difference === undefined) return '—';
         if (difference > 0) return `Sobrante ${formatCurrency(difference)}`;
-        if (difference < 0) return `Faltante ${formatCurrency(difference)}`;
+        if (difference < 0) return `Faltante ${formatCurrency(Math.abs(difference))}`;
         return formatCurrency(0);
     };
 
