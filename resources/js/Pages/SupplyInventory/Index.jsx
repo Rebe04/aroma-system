@@ -9,6 +9,7 @@ import StockTabs from '@/Components/StockTabs';
 import SupplyImage from '@/Components/SupplyImage';
 import RestockSupplyDialog from '@/Components/RestockSupplyDialog';
 import AdjustStockDialog from '@/Components/AdjustStockDialog';
+import Pagination from '@/Components/DataTable/Pagination';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
 import { Card, CardContent } from '@/Components/ui/card';
@@ -65,22 +66,23 @@ export default function Index({ branches, selectedBranchId, items, stats, filter
                             </Select>
                         </CardContent>
 
-                        {items.length === 0 ? (
+                        {items.data.length === 0 ? (
                             <EmptyState icon={Package} title="No hay insumos" description="No hay insumos para esta sucursal o filtros seleccionados." />
                         ) : (
-                            <div className="mt-4 overflow-x-auto">
-                                <Table>
-                                    <TableHeader>
-                                        <TableRow>
-                                            <TableHead></TableHead>
-                                            <TableHead>Nombre</TableHead>
-                                            <TableHead>Tipo</TableHead>
-                                            <TableHead className="text-right">Cantidad</TableHead>
-                                            <TableHead className="w-40 text-right"><span className="sr-only">Acciones</span></TableHead>
-                                        </TableRow>
-                                    </TableHeader>
-                                    <TableBody>
-                                        {items.map((item) => (
+                            <>
+                                <div className="mt-4 overflow-x-auto">
+                                    <Table>
+                                        <TableHeader>
+                                            <TableRow>
+                                                <TableHead></TableHead>
+                                                <TableHead>Nombre</TableHead>
+                                                <TableHead>Tipo</TableHead>
+                                                <TableHead className="text-right">Cantidad</TableHead>
+                                                <TableHead className="w-40 text-right"><span className="sr-only">Acciones</span></TableHead>
+                                            </TableRow>
+                                        </TableHeader>
+                                        <TableBody>
+                                            {items.data.map((item) => (
                                             <TableRow key={item.id}>
                                                 <TableCell>
                                                     <SupplyImage url={item.image_url} alt={item.name} />
@@ -109,10 +111,12 @@ export default function Index({ branches, selectedBranchId, items, stats, filter
                                                     </div>
                                                 </TableCell>
                                             </TableRow>
-                                        ))}
-                                    </TableBody>
-                                </Table>
-                            </div>
+                                            ))}
+                                        </TableBody>
+                                    </Table>
+                                </div>
+                                <Pagination meta={items} />
+                            </>
                         )}
                     </Card>
                 </>
