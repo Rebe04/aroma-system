@@ -155,6 +155,8 @@ class RegisterSale
                     } else {
                         Log::warning("El insumo de alcohol designado (id {$alcohol->id}) tiene unidad '{$alcohol->unit->value}'; no se registró el consumo de alcohol de la venta {$sale->uuid}.");
                     }
+                } else {
+                    Log::warning("El insumo de alcohol designado en Setting 'alcohol_supply_id' (id {$alcoholId}) ya no existe; no se registró el consumo de alcohol de la venta {$sale->uuid}.");
                 }
             }
 
@@ -174,6 +176,8 @@ class RegisterSale
                     } else {
                         Log::warning("El insumo de feromona designado (id {$pheromone->id}) tiene unidad '{$pheromone->unit->value}'; no se registró el consumo de feromona de la venta {$sale->uuid}.");
                     }
+                } else {
+                    Log::warning("El insumo de feromona designado en Setting 'pheromone_supply_id' (id {$pheromoneId}) ya no existe; no se registró el consumo de feromona de la venta {$sale->uuid}.");
                 }
             }
 

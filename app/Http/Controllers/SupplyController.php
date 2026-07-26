@@ -6,11 +6,13 @@ use App\Enums\SupplyType;
 use App\Enums\SupplyUnit;
 use App\Http\Requests\StoreSupplyRequest;
 use App\Http\Requests\UpdateSupplyRequest;
+use App\Models\Setting;
 use App\Models\Supply;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -93,6 +95,8 @@ class SupplyController extends Controller
     {
         $this->authorize('delete', $supply);
 
+        $this->ensureNotDesignated($supply);
+
         if ($supply->image_path !== null) {
             Storage::disk('public')->delete($supply->image_path);
         }
@@ -100,6 +104,29 @@ class SupplyController extends Controller
         $supply->delete();
 
         return to_route('supplies.index')->with('success', 'Insumo eliminado.');
+    }
+
+    /**
+     * A designated alcohol/pheromone supply is referenced by id from
+     * Setting, not by a foreign key, so deleting it wouldn't cascade or
+     * fail loudly — RegisterSale would just silently stop deducting it on
+     * every future sale until someone reopens Ajustes. This is an
+     * integrity concern, not a question of authority, so it lives here
+     * rather than in the policy.
+     *
+     * @throws ValidationException
+     */
+    private function ensureNotDesignated(Supply $supply): void
+    {
+        $id = (string) $supply->id;
+
+        if ($id !== Setting::get('alcohol_supply_id') && $id !== Setting::get('pheromone_supply_id')) {
+            return;
+        }
+
+        throw ValidationException::withMessages([
+            'supply' => 'No podés eliminar un insumo designado como alcohol o feromona en Ajustes. Cambiá la designación antes de eliminarlo.',
+        ]);
     }
 
     /** @return array<string, mixed> */

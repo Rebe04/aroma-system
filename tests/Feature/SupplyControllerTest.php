@@ -3,6 +3,7 @@
 use App\Enums\Role;
 use App\Enums\SupplyType;
 use App\Enums\SupplyUnit;
+use App\Models\Setting;
 use App\Models\Supply;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
@@ -117,6 +118,27 @@ it('deletes the image and soft deletes the supply on destroy', function () {
     Storage::disk('public')->assertMissing($path);
     expect(Supply::find($supply->id))->toBeNull();
     expect(Supply::withTrashed()->find($supply->id)->trashed())->toBeTrue();
+});
+
+it('refuses to delete a supply designated as alcohol or pheromone in Ajustes', function () {
+    $alcohol = Supply::factory()->alcohol()->create();
+    $pheromone = Supply::factory()->pheromone()->create();
+    Setting::set('alcohol_supply_id', (string) $alcohol->id);
+    Setting::set('pheromone_supply_id', (string) $pheromone->id);
+
+    $admin = User::factory()->create(['role' => Role::Admin]);
+
+    $this->actingAs($admin)
+        ->delete(route('supplies.destroy', $alcohol))
+        ->assertSessionHasErrors(['supply' => 'No podés eliminar un insumo designado como alcohol o feromona en Ajustes. Cambiá la designación antes de eliminarlo.']);
+    $this->actingAs($admin)
+        ->delete(route('supplies.destroy', $pheromone))
+        ->assertSessionHasErrors('supply');
+
+    expect(Supply::find($alcohol->id))->not->toBeNull()
+        ->and(Supply::find($pheromone->id))->not->toBeNull();
+
+    (new ReflectionProperty(Setting::class, 'memo'))->setValue(null, null);
 });
 
 it('persists is_active being toggled off when the key is missing from the update payload', function () {

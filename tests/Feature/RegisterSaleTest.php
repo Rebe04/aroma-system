@@ -137,3 +137,21 @@ it('skips and logs a warning instead of mis-scaling when a designated supply has
     expect((float) SupplyInventoryItem::where('supply_id', $badAlcohol->id)->first()->quantity)->toBe(5.0)
         ->and((float) SupplyInventoryItem::where('supply_id', $badPheromone->id)->first()->quantity)->toBe(5.0);
 });
+
+it('logs a warning and still records the sale when a designated supply no longer resolves', function () {
+    $f = saleFixture();
+    // Simulates an Admin deleting the designated alcohol/pheromone supply
+    // without re-designating in Ajustes: Setting still holds the dangling
+    // id, and Supply::find() returns null for a soft-deleted row.
+    $f['alcohol']->delete();
+    $f['pheromone']->delete();
+
+    Log::shouldReceive('warning')->twice();
+
+    $result = app(RegisterSale::class)->handle($f['user'], [
+        ['container_id' => $f['free']->id, 'perfume_id' => $f['perfumeD']->id, 'ounces' => 2, 'pheromone_drops' => 3],
+    ]);
+
+    expect($result['sale'])->not->toBeNull()
+        ->and((float) $result['sale']->total)->toBeGreaterThan(0);
+});
