@@ -16,6 +16,6 @@ class SalePolicy
     public function create(User $actor): bool
     {
         return $actor->branch_id !== null
-            && Shift::query()->where('user_id', $actor->id)->whereNull('closed_at')->exists();
+            && Shift::query()->where('user_id', $actor->id)->open()->exists();
     }
 }

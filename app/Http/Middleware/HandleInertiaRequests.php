@@ -72,7 +72,7 @@ class HandleInertiaRequests extends Middleware
                         'adjustStock' => $user->can('adjust', InventoryItem::class),
                     ],
                     'openShiftUuid' => $user->branch_id === null ? null : Shift::query()
-                        ->where('user_id', $user->id)->whereNull('closed_at')->value('uuid'),
+                        ->where('user_id', $user->id)->open()->value('uuid'),
                 ],
             ],
             'flash' => [
