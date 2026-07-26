@@ -15,6 +15,7 @@ use App\Models\SupplyInventoryItem;
 use App\Models\SupplyInventoryLog;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class RegisterSale
 {
@@ -93,6 +94,16 @@ class RegisterSale
 
             $shortages = [];
 
+            // Lock rows in a deterministic order (ascending id) across both maps.
+            // $ozByPerfume/$unitsByContainer are keyed in cart order, which varies
+            // per sale; two concurrent sales touching the same rows in opposite
+            // order would take their SELECT ... FOR UPDATE locks in opposite order
+            // too, and on a real lock manager (Postgres) that is a classic ABBA
+            // deadlock. Sorting by key first makes every transaction acquire locks
+            // low-id-first, so they queue instead of deadlocking.
+            ksort($ozByPerfume);
+            ksort($unitsByContainer);
+
             // Extracts (oz).
             foreach ($ozByPerfume as $perfumeId => $oz) {
                 $item = InventoryItem::query()
@@ -122,31 +133,46 @@ class RegisterSale
                 }
             }
 
-            // Alcohol (fill volume, converted to the supply's unit).
+            // Alcohol (fill volume, converted to the supply's unit). A designated
+            // supply measured in anything but liters/ml has no sane conversion, so
+            // the deduction is skipped rather than guessed — but silently is not
+            // acceptable ("never blocks" must not mean "never tells anyone"), so a
+            // mismatch is logged loudly instead.
             $alcoholId = Setting::get('alcohol_supply_id');
             if ($alcoholId !== null && $fillMl > 0) {
                 $alcohol = Supply::find((int) $alcoholId);
-                $amount = $alcohol === null ? null : match ($alcohol->unit) {
-                    SupplyUnit::Liter => round($fillMl / 1000, 3),
-                    SupplyUnit::Milliliter => round($fillMl, 3),
-                    default => null,
-                };
-                if ($alcohol !== null && $amount !== null) {
-                    $after = $this->deductSupply($branchId, $alcohol->id, $amount, $actor->id, "Relleno venta {$sale->uuid}");
-                    if ($after <= 0) {
-                        $shortages[] = $alcohol->name;
+                if ($alcohol !== null) {
+                    $amount = match ($alcohol->unit) {
+                        SupplyUnit::Liter => round($fillMl / 1000, 3),
+                        SupplyUnit::Milliliter => round($fillMl, 3),
+                        default => null,
+                    };
+                    if ($amount !== null) {
+                        $after = $this->deductSupply($branchId, $alcohol->id, $amount, $actor->id, "Relleno venta {$sale->uuid}");
+                        if ($after <= 0) {
+                            $shortages[] = $alcohol->name;
+                        }
+                    } else {
+                        Log::warning("El insumo de alcohol designado (id {$alcohol->id}) tiene unidad '{$alcohol->unit->value}'; no se registró el consumo de alcohol de la venta {$sale->uuid}.");
                     }
                 }
             }
 
-            // Pheromone (drops, 1:1).
+            // Pheromone (drops, 1:1). Only valid when the designated supply is
+            // measured in drops — deducting drop counts from a supply measured in
+            // ml/g/units would mis-scale the stock, so a mismatch is skipped and
+            // logged loudly, mirroring the alcohol path above.
             $pheromoneId = Setting::get('pheromone_supply_id');
             if ($pheromoneId !== null && $totalDrops > 0) {
                 $pheromone = Supply::find((int) $pheromoneId);
                 if ($pheromone !== null) {
-                    $after = $this->deductSupply($branchId, $pheromone->id, $totalDrops, $actor->id, "Feromonas venta {$sale->uuid}");
-                    if ($after <= 0) {
-                        $shortages[] = $pheromone->name;
+                    if ($pheromone->unit === SupplyUnit::Drop) {
+                        $after = $this->deductSupply($branchId, $pheromone->id, $totalDrops, $actor->id, "Feromonas venta {$sale->uuid}");
+                        if ($after <= 0) {
+                            $shortages[] = $pheromone->name;
+                        }
+                    } else {
+                        Log::warning("El insumo de feromona designado (id {$pheromone->id}) tiene unidad '{$pheromone->unit->value}'; no se registró el consumo de feromona de la venta {$sale->uuid}.");
                     }
                 }
             }

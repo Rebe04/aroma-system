@@ -1,7 +1,9 @@
-<?php // tests/Feature/RegisterSaleTest.php
+<?php
+
 use App\Actions\OpenShift;
 use App\Actions\RegisterSale;
 use App\Enums\OunceSource;
+use App\Enums\SupplyUnit;
 use App\Models\Branch;
 use App\Models\Category;
 use App\Models\InventoryItem;
@@ -10,6 +12,7 @@ use App\Models\Setting;
 use App\Models\Supply;
 use App\Models\SupplyInventoryItem;
 use App\Models\User;
+use Illuminate\Support\Facades\Log;
 
 // Setting::$memo is a static, process-lifetime cache that RefreshDatabase's
 // transaction rollback does not touch. This suite is the first to exercise
@@ -68,7 +71,7 @@ it('prices a line as ounces*perOz + container + drops*perDrop and totals the car
 
 it('deducts extract ounces, container units, alcohol fill and pheromone drops', function () {
     $f = saleFixture();
-    app(RegisterSale::class)->handle($f['user'], [
+    $result = app(RegisterSale::class)->handle($f['user'], [
         ['container_id' => $f['free']->id, 'perfume_id' => $f['perfumeD']->id, 'ounces' => 2, 'pheromone_drops' => 3],
     ]);
 
@@ -81,6 +84,8 @@ it('deducts extract ounces, container units, alcohol fill and pheromone drops', 
     expect($alcoholLeft)->toBe(round(5 - round(max(0, 100 - 2 * 29.5735) / 1000, 3), 3)); // 4.959
     // pheromone: 100 - 3 = 97 drops
     expect((float) SupplyInventoryItem::where('supply_id', $f['pheromone']->id)->first()->quantity)->toBe(97.0);
+    // everything was fully stocked before the sale, so nothing is reported short
+    expect($result['shortages'])->toBe([]);
 });
 
 it('never blocks and leaves stock negative, reporting shortages', function () {
@@ -112,4 +117,23 @@ it('omits alcohol and pheromone deduction when not designated', function () {
     ]);
     expect((float) SupplyInventoryItem::where('supply_id', $f['alcohol']->id)->first()->quantity)->toBe(5.0)
         ->and((float) SupplyInventoryItem::where('supply_id', $f['pheromone']->id)->first()->quantity)->toBe(100.0);
+});
+
+it('skips and logs a warning instead of mis-scaling when a designated supply has an unconvertible unit', function () {
+    $f = saleFixture();
+    $badAlcohol = Supply::factory()->create(['unit' => SupplyUnit::Gram, 'name' => 'Alcohol mal configurado']);
+    $badPheromone = Supply::factory()->create(['unit' => SupplyUnit::Milliliter, 'name' => 'Feromona mal configurada']);
+    Setting::set('alcohol_supply_id', (string) $badAlcohol->id);
+    Setting::set('pheromone_supply_id', (string) $badPheromone->id);
+    SupplyInventoryItem::factory()->create(['branch_id' => $f['branch']->id, 'supply_id' => $badAlcohol->id, 'quantity' => 5]);
+    SupplyInventoryItem::factory()->create(['branch_id' => $f['branch']->id, 'supply_id' => $badPheromone->id, 'quantity' => 5]);
+
+    Log::shouldReceive('warning')->twice();
+
+    app(RegisterSale::class)->handle($f['user'], [
+        ['container_id' => $f['free']->id, 'perfume_id' => $f['perfumeD']->id, 'ounces' => 2, 'pheromone_drops' => 3],
+    ]);
+
+    expect((float) SupplyInventoryItem::where('supply_id', $badAlcohol->id)->first()->quantity)->toBe(5.0)
+        ->and((float) SupplyInventoryItem::where('supply_id', $badPheromone->id)->first()->quantity)->toBe(5.0);
 });
