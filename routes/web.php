@@ -4,6 +4,7 @@ use App\Http\Controllers\BranchController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ExpenseController;
+use App\Http\Controllers\InventoryAdjustmentController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\InventoryLogController;
 use App\Http\Controllers\InventoryRestockController;
@@ -14,6 +15,10 @@ use App\Http\Controllers\SaleController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\ShiftController;
 use App\Http\Controllers\SupplyController;
+use App\Http\Controllers\SupplyInventoryAdjustmentController;
+use App\Http\Controllers\SupplyInventoryController;
+use App\Http\Controllers\SupplyInventoryLogController;
+use App\Http\Controllers\SupplyRestockController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\UserPasswordController;
 use App\Http\Controllers\UserRestoreController;
@@ -70,7 +75,12 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/stock', [InventoryController::class, 'index'])->name('inventory.index');
     Route::post('/stock/reabastecer', [InventoryRestockController::class, 'store'])->name('inventory.restock');
+    Route::post('/stock/ajustar', [InventoryAdjustmentController::class, 'store'])->name('inventory.adjust');
     Route::get('/stock/movimientos', [InventoryLogController::class, 'index'])->name('inventory-logs.index');
+    Route::get('/stock/insumos', [SupplyInventoryController::class, 'index'])->name('supply-inventory.index');
+    Route::post('/stock/insumos/reabastecer', [SupplyRestockController::class, 'store'])->name('supply-inventory.restock');
+    Route::post('/stock/insumos/ajustar', [SupplyInventoryAdjustmentController::class, 'store'])->name('supply-inventory.adjust');
+    Route::get('/stock/insumos/movimientos', [SupplyInventoryLogController::class, 'index'])->name('supply-inventory-logs.index');
 
     Route::resource('gastos', ExpenseController::class)
         ->parameters(['gastos' => 'expense'])

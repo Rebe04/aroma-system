@@ -21,4 +21,9 @@ class SupplyInventoryLog extends Model
     {
         return $this->belongsTo(SupplyInventoryItem::class, 'supply_inventory_item_id');
     }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
 }

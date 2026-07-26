@@ -13,6 +13,7 @@ use App\Models\Setting;
 use App\Models\Shift;
 use App\Models\Supply;
 use App\Models\SupplyInventoryItem;
+use App\Models\SupplyInventoryLog;
 use App\Models\User;
 use App\Policies\BranchPolicy;
 use App\Policies\CategoryPolicy;
@@ -24,6 +25,7 @@ use App\Policies\SalePolicy;
 use App\Policies\SettingPolicy;
 use App\Policies\ShiftPolicy;
 use App\Policies\SupplyInventoryItemPolicy;
+use App\Policies\SupplyInventoryLogPolicy;
 use App\Policies\SupplyPolicy;
 use App\Policies\UserPolicy;
 use Illuminate\Support\Facades\Gate;
@@ -57,6 +59,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Shift::class, ShiftPolicy::class);
         Gate::policy(Sale::class, SalePolicy::class);
         Gate::policy(SupplyInventoryItem::class, SupplyInventoryItemPolicy::class);
+        Gate::policy(SupplyInventoryLog::class, SupplyInventoryLogPolicy::class);
 
         Vite::prefetch(concurrency: 3);
     }
