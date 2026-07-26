@@ -16,6 +16,40 @@ it('shows the open-shift panel when no shift is open', function () {
     $this->actingAs($user)->get(route('pos.index'))->assertOk();
 });
 
+it('shows the branch catalog for an open shift, with price_per_oz normalized to a number', function () {
+    $branch = Branch::factory()->create();
+    $user = User::factory()->create(['role' => Role::Vendedor, 'branch_id' => $branch->id]);
+    app(OpenShift::class)->handle($user, 1000);
+    // 20.5 (not a whole number) so the JSON round-trip inside assertInertia
+    // keeps it a PHP float/double rather than collapsing to an int — that is
+    // what lets this assertion tell a real number apart from the raw
+    // 'decimal:2' cast string ("20.50") that a regression would reintroduce.
+    $category = Category::create(['name' => 'Diseñador', 'price_per_oz' => 20.5]);
+    $perfume = Perfume::factory()->create(['name' => 'Aroma Uno', 'category_id' => $category->id]);
+    $container = Supply::factory()->container(100, 15.5)->create();
+    InventoryItem::factory()->create(['branch_id' => $branch->id, 'perfume_id' => $perfume->id, 'quantity_oz' => 5]);
+    SupplyInventoryItem::factory()->create(['branch_id' => $branch->id, 'supply_id' => $container->id, 'quantity' => 10]);
+
+    $this->actingAs($user)->get(route('pos.index'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('Pos/Index', false)
+            ->has('openShift')
+            ->has('catalog.perfumes', 1)
+            ->where('catalog.perfumes.0.id', $perfume->id)
+            ->where('catalog.perfumes.0.name', 'Aroma Uno')
+            ->where('catalog.perfumes.0.price_per_oz', 20.5)
+            ->where('catalog.perfumes.0.quantity_oz', 5)
+            ->has('catalog.containers', 1)
+            ->where('catalog.containers.0.id', $container->id)
+            ->where('catalog.containers.0.price', 15.5)
+            ->where('catalog.containers.0.capacity_ml', 100)
+            ->where('catalog.containers.0.quantity', 10)
+            ->where('catalog.pheromonePricePerDrop', 0)
+            ->where('catalog.designated.alcohol', null)
+            ->where('catalog.designated.pheromone', null));
+});
+
 it('registers a sale against the open shift and deducts stock', function () {
     $branch = Branch::factory()->create();
     $user = User::factory()->create(['role' => Role::Vendedor, 'branch_id' => $branch->id]);
@@ -34,9 +68,64 @@ it('registers a sale against the open shift and deducts stock', function () {
         ->and((float) InventoryItem::first()->quantity_oz)->toBe(3.00);
 });
 
+it('never blocks a sale on insufficient stock, and reports the shortage in the flash', function () {
+    $branch = Branch::factory()->create();
+    $user = User::factory()->create(['role' => Role::Vendedor, 'branch_id' => $branch->id]);
+    app(OpenShift::class)->handle($user, 1000);
+    $category = Category::create(['name' => 'Diseñador', 'price_per_oz' => 20]);
+    $perfume = Perfume::factory()->create(['name' => 'Escaso', 'category_id' => $category->id]);
+    $container = Supply::factory()->container(100, 0)->create();
+    InventoryItem::factory()->create(['branch_id' => $branch->id, 'perfume_id' => $perfume->id, 'quantity_oz' => 1]);
+    SupplyInventoryItem::factory()->create(['branch_id' => $branch->id, 'supply_id' => $container->id, 'quantity' => 10]);
+
+    $response = $this->actingAs($user)->post(route('sales.store'), [
+        'items' => [['container_id' => $container->id, 'perfume_id' => $perfume->id, 'ounces' => 5, 'pheromone_drops' => 0]],
+    ]);
+
+    $response->assertRedirect();
+    expect(Sale::count())->toBe(1)
+        ->and((float) InventoryItem::first()->quantity_oz)->toBe(-4.00)
+        ->and(session('success'))->toContain('Escaso');
+});
+
 it('forbids a sale without an open shift', function () {
     $user = User::factory()->create(['role' => Role::Vendedor, 'branch_id' => Branch::factory()->create()->id]);
     $this->actingAs($user)->post(route('sales.store'), [
         'items' => [['container_id' => 1, 'perfume_id' => 1, 'ounces' => 2, 'pheromone_drops' => 0]],
     ])->assertForbidden();
+});
+
+it('rejects an empty cart', function () {
+    $user = User::factory()->create(['role' => Role::Vendedor, 'branch_id' => Branch::factory()->create()->id]);
+    app(OpenShift::class)->handle($user, 1000);
+
+    $this->actingAs($user)->post(route('sales.store'), ['items' => []])
+        ->assertSessionHasErrors(['items' => 'Agregá al menos un ítem a la venta.']);
+    expect(Sale::count())->toBe(0);
+});
+
+it('rejects a line with zero ounces', function () {
+    $branch = Branch::factory()->create();
+    $user = User::factory()->create(['role' => Role::Vendedor, 'branch_id' => $branch->id]);
+    app(OpenShift::class)->handle($user, 1000);
+    $category = Category::create(['name' => 'Diseñador', 'price_per_oz' => 20]);
+    $perfume = Perfume::factory()->create(['category_id' => $category->id]);
+    $container = Supply::factory()->container(100, 0)->create();
+
+    $this->actingAs($user)->post(route('sales.store'), [
+        'items' => [['container_id' => $container->id, 'perfume_id' => $perfume->id, 'ounces' => 0, 'pheromone_drops' => 0]],
+    ])->assertSessionHasErrors(['items.0.ounces' => 'Ingresá una cantidad de onzas mayor a cero.']);
+    expect(Sale::count())->toBe(0);
+});
+
+it('rejects a line referencing an unknown perfume', function () {
+    $branch = Branch::factory()->create();
+    $user = User::factory()->create(['role' => Role::Vendedor, 'branch_id' => $branch->id]);
+    app(OpenShift::class)->handle($user, 1000);
+    $container = Supply::factory()->container(100, 0)->create();
+
+    $this->actingAs($user)->post(route('sales.store'), [
+        'items' => [['container_id' => $container->id, 'perfume_id' => 999999, 'ounces' => 2, 'pheromone_drops' => 0]],
+    ])->assertSessionHasErrors(['items.0.perfume_id' => 'El perfume seleccionado no está disponible.']);
+    expect(Sale::count())->toBe(0);
 });

@@ -24,4 +24,15 @@ class StoreSaleRequest extends FormRequest
             'items.*.pheromone_drops' => ['required', 'integer', 'gte:0', 'max:100000'],
         ];
     }
+
+    public function messages(): array
+    {
+        return [
+            'items.required' => 'Agregá al menos un ítem a la venta.',
+            'items.min' => 'Agregá al menos un ítem a la venta.',
+            'items.*.container_id.exists' => 'El envase seleccionado no está disponible.',
+            'items.*.perfume_id.exists' => 'El perfume seleccionado no está disponible.',
+            'items.*.ounces.gt' => 'Ingresá una cantidad de onzas mayor a cero.',
+        ];
+    }
 }

@@ -47,7 +47,7 @@ class PosController extends Controller
                 'id' => $p->id,
                 'name' => $p->name,
                 'category' => $p->category?->name,
-                'price_per_oz' => $p->category?->price_per_oz,
+                'price_per_oz' => (float) ($p->category?->price_per_oz ?? 0),
                 'quantity_oz' => (float) ($perfumeStock[$p->id] ?? 0),
             ]);
 
