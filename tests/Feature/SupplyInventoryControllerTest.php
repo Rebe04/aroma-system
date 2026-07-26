@@ -53,6 +53,18 @@ it('lets a manager adjust extract stock down with a reason', function () {
     expect((float) InventoryItem::first()->quantity_oz)->toBe(8.00);
 });
 
+it('forbids a vendedor from adjusting extract stock', function () {
+    $branch = Branch::factory()->create();
+    $perfume = Perfume::factory()->create();
+    InventoryItem::factory()->create(['branch_id' => $branch->id, 'perfume_id' => $perfume->id, 'quantity_oz' => 10]);
+
+    $this->actingAs(User::factory()->create(['role' => Role::Vendedor, 'branch_id' => $branch->id]))
+        ->post(route('inventory.adjust'), ['branch_id' => $branch->id, 'perfume_id' => $perfume->id, 'quantity' => 1, 'reason' => 'x'])
+        ->assertForbidden();
+
+    expect((float) InventoryItem::first()->quantity_oz)->toBe(10.0);
+});
+
 it('rejects a negative quantity when adjusting supply stock', function () {
     $branch = Branch::factory()->create();
     $supply = Supply::factory()->container()->create();
