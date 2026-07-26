@@ -17,9 +17,6 @@ import { formatCurrency } from '@/lib/format';
 export default function Index({ categories, filters, can }) {
     const [confirming, setConfirming] = useState(null);
 
-    const navigate = (overrides) =>
-        router.get(route('categories.index'), { ...filters, ...overrides, page: 1 }, { preserveState: true, preserveScroll: true, replace: true, only: ['categories', 'filters'] });
-
     const del = () => {
         router.delete(route('categories.destroy', confirming.id), { preserveScroll: true });
         setConfirming(null);
