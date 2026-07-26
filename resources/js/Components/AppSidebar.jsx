@@ -1,10 +1,14 @@
 import { Link, usePage } from '@inertiajs/react';
 import {
     Boxes,
+    ClipboardList,
     Contact,
     LayoutDashboard,
-    ReceiptText,
+    Layers,
+    PackagePlus,
     ScrollText,
+    Settings,
+    ShoppingCart,
     SprayCan,
     Store,
     UserCircle,
@@ -24,7 +28,6 @@ import {
 } from '@/Components/ui/sidebar';
 
 const COMING_SOON = [
-    { label: 'Ventas', icon: ReceiptText },
     { label: 'Clientes', icon: Contact },
 ];
 
@@ -81,7 +84,21 @@ export default function AppSidebar() {
                     </SidebarMenu>
                 </SidebarGroup>
 
-                {(can.viewUsers || can.viewBranches) && (
+                {(can.operatePos || can.viewShifts) && (
+                    <SidebarGroup>
+                        <SidebarGroupLabel>Ventas</SidebarGroupLabel>
+                        <SidebarMenu>
+                            {can.operatePos && (
+                                <NavLink href={route('pos.index')} icon={ShoppingCart} label="Ventas" active={isActive('/ventas')} />
+                            )}
+                            {can.viewShifts && (
+                                <NavLink href={route('shifts.index')} icon={ClipboardList} label="Turnos" active={isActive('/turnos')} />
+                            )}
+                        </SidebarMenu>
+                    </SidebarGroup>
+                )}
+
+                {(can.viewUsers || can.viewBranches || can.viewSettings) && (
                     <SidebarGroup>
                         <SidebarGroupLabel>Administración</SidebarGroupLabel>
                         <SidebarMenu>
@@ -91,19 +108,28 @@ export default function AppSidebar() {
                             {can.viewBranches && (
                                 <NavLink href={route('branches.index')} icon={Store} label="Sucursales" active={isActive('/sucursales')} />
                             )}
+                            {can.viewSettings && (
+                                <NavLink href={route('settings.edit')} icon={Settings} label="Ajustes" active={isActive('/ajustes')} />
+                            )}
                         </SidebarMenu>
                     </SidebarGroup>
                 )}
 
-                {(can.viewPerfumes || can.viewStock || can.viewInventoryLogs) && (
+                {(can.viewPerfumes || can.manageCategories || can.manageSupplies || can.viewStock || can.viewInventoryLogs) && (
                     <SidebarGroup>
                         <SidebarGroupLabel>Inventario</SidebarGroupLabel>
                         <SidebarMenu>
                             {can.viewPerfumes && (
                                 <NavLink href={route('perfumes.index')} icon={SprayCan} label="Perfumes" active={isActive('/perfumes')} />
                             )}
+                            {can.manageCategories && (
+                                <NavLink href={route('categories.index')} icon={Layers} label="Categorías" active={isActive('/categorias')} />
+                            )}
+                            {can.manageSupplies && (
+                                <NavLink href={route('supplies.index')} icon={PackagePlus} label="Insumos" active={isActive('/insumos')} />
+                            )}
                             {can.viewStock && route().has('inventory.index') && (
-                                <NavLink href={route('inventory.index')} icon={Boxes} label="Stock" active={current === '/stock'} />
+                                <NavLink href={route('inventory.index')} icon={Boxes} label="Stock" active={current === '/stock' || current.startsWith('/stock/insumos')} />
                             )}
                             {can.viewInventoryLogs && (
                                 <NavLink href={route('inventory-logs.index')} icon={ScrollText} label="Movimientos" active={isActive('/stock/movimientos')} />
