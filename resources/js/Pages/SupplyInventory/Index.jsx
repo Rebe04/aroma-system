@@ -16,13 +16,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/Components/ui/table';
 import { formatQuantity } from '@/lib/format';
 
-const TONE_CLASS = {
-    primary: 'bg-primary-soft text-primary',
-    secondary: 'bg-secondary-soft text-secondary',
-    info: 'bg-info-soft text-info',
-    warning: 'bg-warning-soft text-warning',
-};
-
 export default function Index({ branches, selectedBranchId, items, stats, filters, typeOptions, canSwitchBranch, can }) {
     const [restocking, setRestocking] = useState(null);
     const [adjusting, setAdjusting] = useState(null);
@@ -94,7 +87,7 @@ export default function Index({ branches, selectedBranchId, items, stats, filter
                                                 </TableCell>
                                                 <TableCell className="font-medium">{item.name}</TableCell>
                                                 <TableCell>
-                                                    <Badge variant="outline" className={TONE_CLASS[item.type_tone] ?? TONE_CLASS.primary}>{item.type_label}</Badge>
+                                                    <Badge variant="outline">{item.type_label}</Badge>
                                                 </TableCell>
                                                 <TableCell className="text-right tabular-nums">
                                                     <span className={item.is_negative ? 'text-danger' : ''}>
