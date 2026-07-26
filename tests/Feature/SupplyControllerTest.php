@@ -130,7 +130,7 @@ it('refuses to delete a supply designated as alcohol or pheromone in Ajustes', f
 
     $this->actingAs($admin)
         ->delete(route('supplies.destroy', $alcohol))
-        ->assertSessionHasErrors(['supply' => 'No podés eliminar un insumo designado como alcohol o feromona en Ajustes. Cambiá la designación antes de eliminarlo.']);
+        ->assertSessionHasErrors(['supply' => 'No puedes eliminar un insumo designado como alcohol o feromona en Ajustes. Cambia la designación antes de eliminarlo.']);
     $this->actingAs($admin)
         ->delete(route('supplies.destroy', $pheromone))
         ->assertSessionHasErrors('supply');

@@ -26,7 +26,7 @@ function Field({ id, label, error, children, hint = null }) {
     );
 }
 
-const SELF_ROLE_STATUS_HINT = 'Gestioná tu rol y estado desde otra cuenta administradora.';
+const SELF_ROLE_STATUS_HINT = 'Gestiona tu rol y estado desde otra cuenta administradora.';
 
 export default function UserForm({
     form,
@@ -70,7 +70,7 @@ export default function UserForm({
                     id="role"
                     label="Rol"
                     error={errors.role}
-                    hint={isSelf ? SELF_ROLE_STATUS_HINT : 'Solo se listan los roles que podés asignar.'}
+                    hint={isSelf ? SELF_ROLE_STATUS_HINT : 'Solo se listan los roles que puedes asignar.'}
                 >
                     <Select
                         value={data.role}
@@ -78,7 +78,7 @@ export default function UserForm({
                         disabled={isSelf}
                     >
                         <SelectTrigger id="role" aria-invalid={Boolean(errors.role)}>
-                            <SelectValue placeholder="Elegí un rol" />
+                            <SelectValue placeholder="Elige un rol" />
                         </SelectTrigger>
                         <SelectContent>
                             {roleOptions.map((option) => (

@@ -24,7 +24,7 @@ export default function Edit() {
                     <CardHeader>
                         <CardTitle className="text-base">Contraseña</CardTitle>
                         <CardDescription>
-                            Usá una contraseña larga y que no repitas en otros sitios.
+                            Usa una contraseña larga y que no repitas en otros sitios.
                         </CardDescription>
                     </CardHeader>
                     <CardContent>

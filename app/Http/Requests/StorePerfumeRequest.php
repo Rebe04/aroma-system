@@ -28,9 +28,9 @@ class StorePerfumeRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'ounces.gt' => 'Ingresá una cantidad de onzas mayor a cero.',
-            'branch_id.required_with' => 'Elegí la sucursal para el stock inicial.',
-            'category_id.required' => 'Elegí una categoría.',
+            'ounces.gt' => 'Ingresa una cantidad de onzas mayor a cero.',
+            'branch_id.required_with' => 'Elige la sucursal para el stock inicial.',
+            'category_id.required' => 'Elige una categoría.',
             'category_id.exists' => 'La categoría seleccionada no está disponible.',
         ];
     }

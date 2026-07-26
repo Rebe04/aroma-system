@@ -10,7 +10,7 @@ export default function StockWarningDialog({ shortages, onConfirm, onCancel, pro
                     <div className="mx-auto grid size-12 place-items-center rounded-full bg-warning-soft text-warning"><AlertTriangle className="size-6" /></div>
                     <DialogTitle className="text-center">Sin existencias en el sistema</DialogTitle>
                     <DialogDescription className="text-center">
-                        Estos componentes no tienen stock cargado. Puede que quede en físico; si continuás, el sistema quedará en negativo (recordá reabastecer).
+                        Estos componentes no tienen stock cargado. Puede que quede en físico; si continúas, el sistema quedará en negativo (recuerda reabastecer).
                     </DialogDescription>
                 </DialogHeader>
                 <ul className="rounded-lg bg-muted/50 p-4 text-sm">

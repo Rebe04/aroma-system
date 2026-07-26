@@ -37,7 +37,7 @@ export default function ResetPasswordDialog({ user, onClose }) {
                     <DialogHeader>
                         <DialogTitle>Restablecer contraseña</DialogTitle>
                         <DialogDescription>
-                            Definí una contraseña nueva para {user.name}. Avisale por un canal
+                            Define una contraseña nueva para {user.name}. Avísale por un canal
                             seguro; el sistema no envía correos.
                         </DialogDescription>
                     </DialogHeader>

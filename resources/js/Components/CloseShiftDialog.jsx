@@ -26,7 +26,7 @@ export default function CloseShiftDialog({ shift, onClose }) {
             <DialogContent>
                 <DialogHeader>
                     <DialogTitle>Cerrar turno</DialogTitle>
-                    <DialogDescription>Contá el efectivo de la caja y registrá el cierre del turno.</DialogDescription>
+                    <DialogDescription>Cuenta el efectivo de la caja y registra el cierre del turno.</DialogDescription>
                 </DialogHeader>
 
                 <div className="space-y-1 rounded-lg bg-muted/50 px-4 py-3 text-sm">

@@ -57,7 +57,7 @@ export default function Index({ openShift, canOpen, catalog }) {
     if (!openShift) {
         return (
             <AppLayout title="Ventas" breadcrumbs={[{ label: 'Ventas' }]}>
-                <PageHeader title="Ventas" description="Abrí tu turno para empezar a vender." />
+                <PageHeader title="Ventas" description="Abre tu turno para empezar a vender." />
                 <OpenShiftPanel canOpen={canOpen} />
             </AppLayout>
         );

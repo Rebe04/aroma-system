@@ -32,7 +32,7 @@ export default function Create({ roleOptions, branchOptions }) {
         >
             <PageHeader
                 title="Nuevo usuario"
-                description="La cuenta queda lista para ingresar apenas la creás."
+                description="La cuenta queda lista para ingresar apenas la creas."
             />
 
             <Card className="rounded-lg">

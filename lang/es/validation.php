@@ -9,7 +9,7 @@ return [
     |
     | Las siguientes líneas de idioma contienen los mensajes de error por
     | defecto utilizados por la clase Validator. Algunas de estas reglas
-    | tienen varias versiones, como las reglas de tamaño. Podés modificar
+    | tienen varias versiones, como las reglas de tamaño. Puedes modificar
     | cada uno de estos mensajes libremente.
     |
     */
@@ -128,7 +128,7 @@ return [
         'mixed' => 'La :attribute debe contener al menos una letra mayúscula y una minúscula.',
         'numbers' => 'La :attribute debe contener al menos un número.',
         'symbols' => 'La :attribute debe contener al menos un símbolo.',
-        'uncompromised' => 'La :attribute proporcionada se ha visto comprometida en una filtración de datos (data leak). Elegí una :attribute diferente.',
+        'uncompromised' => 'La :attribute proporcionada se ha visto comprometida en una filtración de datos (data leak). Elige una :attribute diferente.',
     ],
     'present' => 'El campo :attribute debe estar presente.',
     'present_if' => 'El campo :attribute debe estar presente cuando :other es :value.',
@@ -174,7 +174,7 @@ return [
     | Líneas de idioma personalizadas
     |--------------------------------------------------------------------------
     |
-    | Acá podés especificar mensajes de validación personalizados para
+    | Aquí puedes especificar mensajes de validación personalizados para
     | atributos utilizando la convención "atributo.regla" para nombrar las
     | líneas. Esto permite definir rápidamente un mensaje personalizado
     | para una regla y un atributo específicos.

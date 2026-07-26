@@ -59,7 +59,7 @@ it('tells a disabled user to contact an administrator', function () {
         'email' => $user->email,
         'password' => 'password',
     ])->assertSessionHasErrors([
-        'email' => 'Tu cuenta está deshabilitada. Contactá a un administrador.',
+        'email' => 'Tu cuenta está deshabilitada. Contacta a un administrador.',
     ]);
 });
 

@@ -25,7 +25,7 @@ class OpenShift
         return DB::transaction(function () use ($actor, $openingFloat) {
             if ($actor->branch_id === null) {
                 throw ValidationException::withMessages([
-                    'opening_float' => 'Necesitás una sucursal asignada para abrir turno.',
+                    'opening_float' => 'Necesitas una sucursal asignada para abrir turno.',
                 ]);
             }
 
@@ -37,7 +37,7 @@ class OpenShift
 
             if ($hasOpen) {
                 throw ValidationException::withMessages([
-                    'opening_float' => 'Ya tenés un turno abierto.',
+                    'opening_float' => 'Ya tienes un turno abierto.',
                 ]);
             }
 

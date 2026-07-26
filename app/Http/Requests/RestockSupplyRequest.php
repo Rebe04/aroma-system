@@ -38,6 +38,6 @@ class RestockSupplyRequest extends FormRequest
 
     public function messages(): array
     {
-        return ['quantity.gt' => 'Ingresá una cantidad mayor a cero.'];
+        return ['quantity.gt' => 'Ingresa una cantidad mayor a cero.'];
     }
 }

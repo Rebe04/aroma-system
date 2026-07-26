@@ -54,7 +54,7 @@ export default function Index({ perfumes, filters }) {
                 </CardContent>
 
                 {perfumes.data.length === 0 ? (
-                    <EmptyState icon={SprayCan} title="No hay perfumes que coincidan" description="Probá con otro término o creá uno nuevo." />
+                    <EmptyState icon={SprayCan} title="No hay perfumes que coincidan" description="Prueba con otro término o crea uno nuevo." />
                 ) : (
                     <>
                         <div className="mt-4 overflow-x-auto">

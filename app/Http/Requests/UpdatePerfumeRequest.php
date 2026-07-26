@@ -25,7 +25,7 @@ class UpdatePerfumeRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'category_id.required' => 'Elegí una categoría.',
+            'category_id.required' => 'Elige una categoría.',
             'category_id.exists' => 'La categoría seleccionada no está disponible.',
         ];
     }

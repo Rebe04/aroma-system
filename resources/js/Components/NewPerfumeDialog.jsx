@@ -41,7 +41,7 @@ export default function NewPerfumeDialog({ branchId, categoryOptions, onClose })
                         <Label htmlFor="np-category">Categoría</Label>
                         <Select value={form.data.category_id ? String(form.data.category_id) : ''} onValueChange={(v) => form.setData('category_id', v)}>
                             <SelectTrigger id="np-category" aria-invalid={Boolean(form.errors.category_id)}>
-                                <SelectValue placeholder="Elegí una categoría" />
+                                <SelectValue placeholder="Elige una categoría" />
                             </SelectTrigger>
                             <SelectContent>
                                 {categoryOptions.map((o) => (

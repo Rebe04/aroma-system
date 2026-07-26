@@ -49,7 +49,7 @@ class StoreUserRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'role.in' => 'No tenés permiso para asignar ese rol.',
+            'role.in' => 'No tienes permiso para asignar ese rol.',
             'email.unique' => 'Ya existe un usuario con ese correo.',
         ];
     }

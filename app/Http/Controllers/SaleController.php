@@ -22,7 +22,7 @@ class SaleController extends Controller
 
         $message = "Venta {$result['sale']->uuid} registrada.";
         if ($result['shortages'] !== []) {
-            $message .= ' Revisá el stock de: '.implode(', ', $result['shortages']).'.';
+            $message .= ' Revisa el stock de: '.implode(', ', $result['shortages']).'.';
         }
 
         return back()->with('success', $message);

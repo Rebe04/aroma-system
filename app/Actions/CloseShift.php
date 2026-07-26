@@ -20,7 +20,7 @@ class CloseShift
             // trust callers to have checked it first.
             if ($shift->user_id !== $actor->id) {
                 throw ValidationException::withMessages([
-                    'counted_amount' => 'No podés cerrar un turno ajeno.',
+                    'counted_amount' => 'No puedes cerrar un turno ajeno.',
                 ]);
             }
 

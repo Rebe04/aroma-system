@@ -61,7 +61,7 @@ export default function Index({ expenses, filters, branches, categories }) {
                 </CardContent>
 
                 {expenses.data.length === 0 ? (
-                    <EmptyState icon={Wallet} title="No hay gastos que coincidan" description="Probá con otros filtros o registrá uno nuevo." />
+                    <EmptyState icon={Wallet} title="No hay gastos que coincidan" description="Prueba con otros filtros o registra uno nuevo." />
                 ) : (
                     <>
                         <div className="mt-4 overflow-x-auto">

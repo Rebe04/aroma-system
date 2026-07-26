@@ -17,8 +17,8 @@ export default function OpenShiftPanel({ canOpen }) {
             <CardContent className="space-y-6 p-8 text-center">
                 <span className="mx-auto grid size-14 place-items-center rounded-2xl bg-primary-soft text-primary"><PlayCircle className="size-7" /></span>
                 <div>
-                    <h2 className="text-lg font-semibold">Abrí tu turno</h2>
-                    <p className="text-sm text-muted-foreground">Registrá el fondo inicial de la caja para empezar a vender.</p>
+                    <h2 className="text-lg font-semibold">Abre tu turno</h2>
+                    <p className="text-sm text-muted-foreground">Registra el fondo inicial de la caja para empezar a vender.</p>
                 </div>
                 {canOpen ? (
                     <form onSubmit={submit} className="space-y-4 text-left">
@@ -32,7 +32,7 @@ export default function OpenShiftPanel({ canOpen }) {
                         </Button>
                     </form>
                 ) : (
-                    <p className="text-sm text-danger">Necesitás una sucursal asignada para abrir turno. Pedísela a un administrador.</p>
+                    <p className="text-sm text-danger">Necesitas una sucursal asignada para abrir turno. Pídesela a un administrador.</p>
                 )}
             </CardContent>
         </Card>

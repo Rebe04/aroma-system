@@ -16,9 +16,9 @@ export default function ConfirmPassword() {
 
     return (
         <GuestLayout title="Confirmar contraseña">
-            <h1 className="text-2xl font-semibold text-foreground">Confirmá tu contraseña</h1>
+            <h1 className="text-2xl font-semibold text-foreground">Confirma tu contraseña</h1>
             <p className="mt-1.5 text-sm text-muted-foreground">
-                Es una zona segura. Volvé a ingresar tu contraseña para continuar.
+                Es una zona segura. Vuelve a ingresar tu contraseña para continuar.
             </p>
 
             <form onSubmit={submit} className="mt-8 space-y-5">

@@ -24,7 +24,7 @@ export function relativeTime(iso) {
     return RELATIVE.format(Math.round(seconds), 'second');
 }
 
-const DATE = new Intl.DateTimeFormat('es-AR', {
+const DATE = new Intl.DateTimeFormat('es-CO', {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
@@ -34,9 +34,9 @@ export function formatDate(iso) {
     return iso ? DATE.format(new Date(iso)) : null;
 }
 
-const CURRENCY = new Intl.NumberFormat('es-AR', {
+const CURRENCY = new Intl.NumberFormat('es-CO', {
     style: 'currency',
-    currency: 'ARS',
+    currency: 'COP',
     minimumFractionDigits: 2,
 });
 
@@ -44,7 +44,7 @@ export function formatCurrency(value) {
     return CURRENCY.format(Number(value ?? 0));
 }
 
-const OUNCES = new Intl.NumberFormat('es-AR', {
+const OUNCES = new Intl.NumberFormat('es-CO', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
 });
@@ -63,14 +63,14 @@ export function mlToOz(ml) {
     return Number(ml ?? 0) / OZ_IN_ML;
 }
 
-const OZ2 = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const OZ2 = new Intl.NumberFormat('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export function formatMl(ml) {
     const value = Number(ml ?? 0);
     return `${value} ml (≈ ${OZ2.format(value / OZ_IN_ML)} oz)`;
 }
 
-const QTY = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 3 });
+const QTY = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 3 });
 
 export function formatQuantity(value, unitAbbr) {
     return `${QTY.format(Number(value ?? 0))}${unitAbbr ? ` ${unitAbbr}` : ''}`;

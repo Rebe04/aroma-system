@@ -35,7 +35,7 @@ export default function Index({ categories, filters, can }) {
                 </CardContent>
 
                 {categories.data.length === 0 ? (
-                    <EmptyState icon={Layers} title="No hay categorías que coincidan" description="Probá con otros filtros o creá una nueva." />
+                    <EmptyState icon={Layers} title="No hay categorías que coincidan" description="Prueba con otros filtros o crea una nueva." />
                 ) : (
                     <>
                         <div className="mt-4 overflow-x-auto">

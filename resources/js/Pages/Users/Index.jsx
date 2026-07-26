@@ -82,7 +82,7 @@ export default function Index({ users, filters }) {
         delete: {
             title: '¿Eliminar usuario?',
             description: (user) =>
-                `${user.name} sale del listado y no va a poder ingresar. Podés restaurarlo después desde la pestaña Eliminados.`,
+                `${user.name} sale del listado y no va a poder ingresar. Puedes restaurarlo después desde la pestaña Eliminados.`,
             label: 'Eliminar',
             variant: 'danger',
         },
@@ -132,7 +132,7 @@ export default function Index({ users, filters }) {
                     <EmptyState
                         icon={UsersIcon}
                         title="No hay usuarios que coincidan"
-                        description="Probá con otro término de búsqueda o cambiá los filtros."
+                        description="Prueba con otro término de búsqueda o cambia los filtros."
                     />
                 ) : (
                     <>
@@ -169,7 +169,7 @@ export default function Index({ users, filters }) {
                                                             {user.name}
                                                             {user.is_self && (
                                                                 <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-                                                                    Vos
+                                                                    Tú
                                                                 </span>
                                                             )}
                                                         </p>

@@ -145,7 +145,7 @@ it('rejects an empty cart', function () {
     app(OpenShift::class)->handle($user, 1000);
 
     $this->actingAs($user)->post(route('sales.store'), ['items' => []])
-        ->assertSessionHasErrors(['items' => 'Agregá al menos un ítem a la venta.']);
+        ->assertSessionHasErrors(['items' => 'Agrega al menos un ítem a la venta.']);
     expect(Sale::count())->toBe(0);
 });
 
@@ -159,7 +159,7 @@ it('rejects a line with zero ounces', function () {
 
     $this->actingAs($user)->post(route('sales.store'), [
         'items' => [['container_id' => $container->id, 'perfume_id' => $perfume->id, 'ounces' => 0, 'pheromone_drops' => 0]],
-    ])->assertSessionHasErrors(['items.0.ounces' => 'Ingresá una cantidad de onzas mayor a cero.']);
+    ])->assertSessionHasErrors(['items.0.ounces' => 'Ingresa una cantidad de onzas mayor a cero.']);
     expect(Sale::count())->toBe(0);
 });
 

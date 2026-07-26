@@ -61,7 +61,7 @@ class LoginRequest extends FormRequest
             RateLimiter::hit($this->throttleKey());
 
             throw ValidationException::withMessages([
-                'email' => 'Tu cuenta está deshabilitada. Contactá a un administrador.',
+                'email' => 'Tu cuenta está deshabilitada. Contacta a un administrador.',
             ]);
         }
 

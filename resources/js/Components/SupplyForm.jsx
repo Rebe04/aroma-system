@@ -52,7 +52,7 @@ export default function SupplyForm({ form, onSubmit, submitLabel, typeOptions, u
             <div className="grid gap-6 sm:grid-cols-2">
                 <Field id="type" label="Tipo" error={errors.type}>
                     <Select value={data.type} onValueChange={chooseType}>
-                        <SelectTrigger id="type" aria-invalid={Boolean(errors.type)}><SelectValue placeholder="Elegí un tipo" /></SelectTrigger>
+                        <SelectTrigger id="type" aria-invalid={Boolean(errors.type)}><SelectValue placeholder="Elige un tipo" /></SelectTrigger>
                         <SelectContent>
                             {typeOptions.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
                         </SelectContent>
@@ -61,7 +61,7 @@ export default function SupplyForm({ form, onSubmit, submitLabel, typeOptions, u
 
                 <Field id="unit" label="Unidad" error={errors.unit}>
                     <Select value={data.unit} onValueChange={(v) => setData('unit', v)}>
-                        <SelectTrigger id="unit" aria-invalid={Boolean(errors.unit)}><SelectValue placeholder="Elegí una unidad" /></SelectTrigger>
+                        <SelectTrigger id="unit" aria-invalid={Boolean(errors.unit)}><SelectValue placeholder="Elige una unidad" /></SelectTrigger>
                         <SelectContent>
                             {unitOptions.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
                         </SelectContent>

@@ -38,6 +38,6 @@ class RestockInventoryRequest extends FormRequest
 
     public function messages(): array
     {
-        return ['ounces.gt' => 'Ingresá una cantidad de onzas mayor a cero.'];
+        return ['ounces.gt' => 'Ingresa una cantidad de onzas mayor a cero.'];
     }
 }

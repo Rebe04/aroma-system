@@ -15,7 +15,7 @@ export default function Create() {
 
     return (
         <AppLayout title="Nueva sucursal" breadcrumbs={[{ label: 'Administración' }, { label: 'Sucursales', href: route('branches.index') }]}>
-            <PageHeader title="Nueva sucursal" description="Cargá los datos del local." />
+            <PageHeader title="Nueva sucursal" description="Carga los datos del local." />
             <Card className="rounded-lg">
                 <CardContent className="p-6">
                     <BranchForm

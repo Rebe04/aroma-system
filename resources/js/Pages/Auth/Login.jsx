@@ -27,7 +27,7 @@ export default function Login({ status }) {
             <div className="space-y-1.5">
                 <h1 className="text-2xl font-semibold text-foreground">Bienvenido</h1>
                 <p className="text-sm text-muted-foreground">
-                    Ingresá con tu cuenta para continuar.
+                    Ingresa con tu cuenta para continuar.
                 </p>
             </div>
 
@@ -108,7 +108,7 @@ export default function Login({ status }) {
             </form>
 
             <p className="mt-6 text-center text-xs text-muted-foreground">
-                ¿No tenés cuenta? Pedile a un administrador que te cree una.
+                ¿No tienes cuenta? Pídele a un administrador que te cree una.
             </p>
         </GuestLayout>
     );

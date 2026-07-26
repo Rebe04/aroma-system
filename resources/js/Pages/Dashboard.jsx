@@ -58,7 +58,7 @@ function RecentLogins({ logins }) {
                     <EmptyState
                         icon={Clock}
                         title="Todavía nadie ingresó"
-                        description="Los accesos van a aparecer acá cuando los usuarios empiecen a usar el sistema."
+                        description="Los accesos van a aparecer aquí cuando los usuarios empiecen a usar el sistema."
                     />
                 ) : (
                     <ul className="divide-y divide-border">
@@ -100,7 +100,7 @@ export default function Dashboard({ stats, roleDistribution, recentLogins }) {
                         <h2 className="text-lg font-semibold">Hola, {auth.user.name}</h2>
                         <p className="text-sm text-muted-foreground">
                             Los módulos de ventas y productos todavía no están disponibles.
-                            Mientras tanto podés revisar tus datos y cambiar tu contraseña.
+                            Mientras tanto puedes revisar tus datos y cambiar tu contraseña.
                         </p>
                         <Button asChild variant="outline">
                             <Link href={route('profile.edit')}>Ir a mi perfil</Link>

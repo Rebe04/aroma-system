@@ -27,7 +27,7 @@ export default function AdjustStockDialog({ kind, branchId, item, onClose }) {
             <DialogContent>
                 <DialogHeader>
                     <DialogTitle>Ajustar stock</DialogTitle>
-                    <DialogDescription>{item.name} — fijá la cantidad real que hay en la sucursal.</DialogDescription>
+                    <DialogDescription>{item.name} — fija la cantidad real que hay en la sucursal.</DialogDescription>
                 </DialogHeader>
                 <form onSubmit={submit} className="space-y-4" id="adjust-stock-form">
                     <div className="space-y-2">

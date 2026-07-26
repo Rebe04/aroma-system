@@ -101,7 +101,7 @@ export default function Edit({ settings, alcoholOptions, pheromoneOptions }) {
                                         errors.alcohol_supply_id
                                     )}
                                 >
-                                    <SelectValue placeholder="Elegí una opción" />
+                                    <SelectValue placeholder="Elige una opción" />
                                 </SelectTrigger>
                                 <SelectContent>
                                     <SelectItem value="none">
@@ -144,7 +144,7 @@ export default function Edit({ settings, alcoholOptions, pheromoneOptions }) {
                                         errors.pheromone_supply_id
                                     )}
                                 >
-                                    <SelectValue placeholder="Elegí una opción" />
+                                    <SelectValue placeholder="Elige una opción" />
                                 </SelectTrigger>
                                 <SelectContent>
                                     <SelectItem value="none">

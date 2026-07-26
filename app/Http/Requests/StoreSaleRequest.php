@@ -28,11 +28,11 @@ class StoreSaleRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'items.required' => 'Agregá al menos un ítem a la venta.',
-            'items.min' => 'Agregá al menos un ítem a la venta.',
+            'items.required' => 'Agrega al menos un ítem a la venta.',
+            'items.min' => 'Agrega al menos un ítem a la venta.',
             'items.*.container_id.exists' => 'El envase seleccionado no está disponible.',
             'items.*.perfume_id.exists' => 'El perfume seleccionado no está disponible.',
-            'items.*.ounces.gt' => 'Ingresá una cantidad de onzas mayor a cero.',
+            'items.*.ounces.gt' => 'Ingresa una cantidad de onzas mayor a cero.',
         ];
     }
 }

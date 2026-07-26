@@ -12,9 +12,9 @@
 
 ## Global Constraints
 
-- **Language:** All user-facing copy in Argentine Spanish (voseo: "ingresá", "podés"). Routes in Spanish (`/sucursales`, `/perfumes`, `/stock`, `/gastos`).
+- **Language:** All user-facing copy in Colombian Spanish (tuteo: "ingresa", "puedes" — never voseo). Routes in Spanish (`/sucursales`, `/perfumes`, `/stock`, `/gastos`).
 - **Models:** Use PHP attributes `#[Fillable([...])]` (import `Illuminate\Database\Eloquent\Attributes\Fillable`) and the `protected function casts(): array` method. No `$fillable`/`$casts` properties. `uuid` on Perfume is auto-generated and NOT fillable.
-- **Money & units:** `amount` = `decimal(12,2)`; ounce quantities = `decimal(10,2)`. Cast every decimal column with `decimal:2`. Currency shown as ARS.
+- **Money & units:** `amount` = `decimal(12,2)`; ounce quantities = `decimal(10,2)`. Cast every decimal column with `decimal:2`. Currency shown as COP.
 - **Access:** Superadmin+Admin manage sucursales/perfumes/gastos. Vendedor can view stock and restock **their own branch only**. `inventory_logs` visible **only to Superadmin**. Enforce via policies registered in `AppServiceProvider::boot`.
 - **Immutability:** `inventory_logs` are never edited or deleted.
 - **Tests:** Pest feature tests in `tests/Feature/`, using `describe`/`it`/`expect`, factory states, and `assertInertia`. `RefreshDatabase` + `withoutVite()` are already applied globally in `tests/Pest.php`.

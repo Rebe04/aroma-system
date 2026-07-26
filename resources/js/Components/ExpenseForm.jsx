@@ -22,14 +22,14 @@ export default function ExpenseForm({ form, branches, categories, onSubmit, subm
             <div className="grid gap-6 sm:grid-cols-2">
                 <Field id="branch_id" label="Sucursal" error={errors.branch_id}>
                     <Select value={data.branch_id ? String(data.branch_id) : undefined} onValueChange={(v) => setData('branch_id', Number(v))}>
-                        <SelectTrigger id="branch_id" aria-invalid={Boolean(errors.branch_id)}><SelectValue placeholder="Elegí una sucursal" /></SelectTrigger>
+                        <SelectTrigger id="branch_id" aria-invalid={Boolean(errors.branch_id)}><SelectValue placeholder="Elige una sucursal" /></SelectTrigger>
                         <SelectContent>{branches.map((b) => <SelectItem key={b.id} value={String(b.id)}>{b.name}</SelectItem>)}</SelectContent>
                     </Select>
                 </Field>
 
                 <Field id="category" label="Categoría" error={errors.category}>
                     <Select value={data.category} onValueChange={(v) => setData('category', v)}>
-                        <SelectTrigger id="category" aria-invalid={Boolean(errors.category)}><SelectValue placeholder="Elegí una categoría" /></SelectTrigger>
+                        <SelectTrigger id="category" aria-invalid={Boolean(errors.category)}><SelectValue placeholder="Elige una categoría" /></SelectTrigger>
                         <SelectContent>{categories.map((c) => <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>)}</SelectContent>
                     </Select>
                 </Field>
@@ -40,7 +40,7 @@ export default function ExpenseForm({ form, branches, categories, onSubmit, subm
                     </Field>
                 </div>
 
-                <Field id="amount" label="Monto (ARS)" error={errors.amount}>
+                <Field id="amount" label="Monto (COP)" error={errors.amount}>
                     <Input id="amount" type="number" step="0.01" min="0.01" inputMode="decimal" value={data.amount} required aria-invalid={Boolean(errors.amount)} onChange={(e) => setData('amount', e.target.value)} />
                 </Field>
 

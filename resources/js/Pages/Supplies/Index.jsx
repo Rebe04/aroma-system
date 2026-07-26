@@ -55,7 +55,7 @@ export default function Index({ supplies, filters, typeOptions, can }) {
                 </CardContent>
 
                 {supplies.data.length === 0 ? (
-                    <EmptyState icon={Package} title="No hay insumos que coincidan" description="Probá con otros filtros o creá uno nuevo." />
+                    <EmptyState icon={Package} title="No hay insumos que coincidan" description="Prueba con otros filtros o crea uno nuevo." />
                 ) : (
                     <>
                         <div className="mt-4 overflow-x-auto">

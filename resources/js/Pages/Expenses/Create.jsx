@@ -16,7 +16,7 @@ export default function Create({ branches, categories }) {
 
     return (
         <AppLayout title="Nuevo gasto" breadcrumbs={[{ label: 'Finanzas' }, { label: 'Gastos', href: route('expenses.index') }]}>
-            <PageHeader title="Nuevo gasto" description="Registrá un gasto o insumo de la sucursal." />
+            <PageHeader title="Nuevo gasto" description="Registra un gasto o insumo de la sucursal." />
             <Card className="rounded-lg">
                 <CardContent className="p-6">
                     <ExpenseForm form={form} branches={branches} categories={categories} onSubmit={submit} submitLabel="Registrar gasto" footer={<Button asChild variant="ghost"><Link href={route('expenses.index')}>Cancelar</Link></Button>} />

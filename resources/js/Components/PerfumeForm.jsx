@@ -29,7 +29,7 @@ export default function PerfumeForm({ form, onSubmit, submitLabel, branchOptions
                 <Field id="category_id" label="Categoría" error={errors.category_id}>
                     <Select value={data.category_id ? String(data.category_id) : ''} onValueChange={(v) => setData('category_id', v)}>
                         <SelectTrigger id="category_id" aria-invalid={Boolean(errors.category_id)}>
-                            <SelectValue placeholder="Elegí una categoría" />
+                            <SelectValue placeholder="Elige una categoría" />
                         </SelectTrigger>
                         <SelectContent>
                             {categoryOptions.map((o) => (
@@ -56,12 +56,12 @@ export default function PerfumeForm({ form, onSubmit, submitLabel, branchOptions
                 <div className="space-y-6 rounded-lg border border-border/60 bg-muted/40 p-4">
                     <div>
                         <h3 className="text-sm font-medium">Stock inicial (opcional)</h3>
-                        <p className="text-xs text-muted-foreground">Si cargás onzas, se registran como el primer movimiento en la sucursal elegida.</p>
+                        <p className="text-xs text-muted-foreground">Si cargas onzas, se registran como el primer movimiento en la sucursal elegida.</p>
                     </div>
                     <Field id="branch_id" label="Sucursal" error={errors.branch_id}>
                         <Select value={data.branch_id ? String(data.branch_id) : ''} onValueChange={(v) => setData('branch_id', v)}>
                             <SelectTrigger id="branch_id" aria-invalid={Boolean(errors.branch_id)}>
-                                <SelectValue placeholder="Elegí una sucursal" />
+                                <SelectValue placeholder="Elige una sucursal" />
                             </SelectTrigger>
                             <SelectContent>
                                 {branchOptions.map((b) => (

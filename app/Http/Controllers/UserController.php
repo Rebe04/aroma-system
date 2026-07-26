@@ -193,7 +193,7 @@ class UserController extends Controller
         }
 
         throw ValidationException::withMessages([
-            'user' => 'No podés dejar el sistema sin ningún Superadmin activo.',
+            'user' => 'No puedes dejar el sistema sin ningún Superadmin activo.',
         ]);
     }
 }

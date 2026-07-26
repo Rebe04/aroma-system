@@ -125,7 +125,7 @@ class SupplyController extends Controller
         }
 
         throw ValidationException::withMessages([
-            'supply' => 'No podés eliminar un insumo designado como alcohol o feromona en Ajustes. Cambiá la designación antes de eliminarlo.',
+            'supply' => 'No puedes eliminar un insumo designado como alcohol o feromona en Ajustes. Cambia la designación antes de eliminarlo.',
         ]);
     }
 

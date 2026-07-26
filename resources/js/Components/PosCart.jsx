@@ -7,7 +7,7 @@ export default function PosCart({ lines, onRemove, onCheckout, processing }) {
     const total = lines.reduce((sum, l) => sum + l.lineTotal, 0);
 
     if (lines.length === 0) {
-        return <EmptyState icon={ShoppingCart} title="Carrito vacío" description="Agregá líneas desde el panel de la izquierda." />;
+        return <EmptyState icon={ShoppingCart} title="Carrito vacío" description="Agrega líneas desde el panel de la izquierda." />;
     }
 
     return (

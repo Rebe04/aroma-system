@@ -8,7 +8,7 @@ return [
     |--------------------------------------------------------------------------
     |
     | Las siguientes líneas de idioma las usa la librería de paginación
-    | para armar los enlaces simples de paginación. Podés cambiarlas
+    | para armar los enlaces simples de paginación. Puedes cambiarlas
     | libremente para adaptar mejor tu aplicación.
     |
     */

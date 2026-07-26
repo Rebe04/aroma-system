@@ -19,7 +19,7 @@
 - **UUIDs** auto-generated in `booted()` (never fillable), mirroring `Perfume`.
 - **Pagination** `paginate(15)->withQueryString()->through(...)`; flash success via `->with('success', …)`; integrity errors via `ValidationException::withMessages`.
 - **Branch forcing:** any Vendedor-writable request overwrites `branch_id` with `$this->user()->branch_id` in `prepareForValidation()` (pattern: `RestockInventoryRequest`).
-- **Money format** `formatCurrency` (ARS), already in `@/lib/format`.
+- **Money format** `formatCurrency` (COP), already in `@/lib/format`.
 - Run tests with `php artisan test` (Pest). Frontend builds with `npm run build`; lint with `npm run lint` if present.
 
 ---

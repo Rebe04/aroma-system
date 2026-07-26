@@ -56,7 +56,7 @@ export default function Index({ branches, filters }) {
                 </CardContent>
 
                 {branches.data.length === 0 ? (
-                    <EmptyState icon={Store} title="No hay sucursales que coincidan" description="Probá con otro término o creá una nueva." />
+                    <EmptyState icon={Store} title="No hay sucursales que coincidan" description="Prueba con otro término o crea una nueva." />
                 ) : (
                     <>
                         <div className="mt-4 overflow-x-auto">

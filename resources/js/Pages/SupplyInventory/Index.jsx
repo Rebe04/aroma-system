@@ -32,7 +32,7 @@ export default function Index({ branches, selectedBranchId, items, stats, filter
                 action={
                     canSwitchBranch && branches.length > 0 && (
                         <Select value={selectedBranchId ? String(selectedBranchId) : undefined} onValueChange={changeBranch}>
-                            <SelectTrigger className="w-52" aria-label="Elegir sucursal"><SelectValue placeholder="Elegí una sucursal" /></SelectTrigger>
+                            <SelectTrigger className="w-52" aria-label="Elegir sucursal"><SelectValue placeholder="Elige una sucursal" /></SelectTrigger>
                             <SelectContent>
                                 {branches.map((b) => <SelectItem key={b.id} value={String(b.id)}>{b.name}</SelectItem>)}
                             </SelectContent>
@@ -43,7 +43,7 @@ export default function Index({ branches, selectedBranchId, items, stats, filter
 
             {selectedBranchId == null ? (
                 <Card className="rounded-lg">
-                    <EmptyState icon={Package} title="Sin sucursal" description="No tenés una sucursal asignada. Pedí a un administrador que te asigne una para ver y cargar stock." />
+                    <EmptyState icon={Package} title="Sin sucursal" description="No tienes una sucursal asignada. Pídele a un administrador que te asigne una para ver y cargar stock." />
                 </Card>
             ) : (
                 <>

@@ -68,7 +68,7 @@ export default function PosLineBuilder({ containers, perfumes, pheromonePricePer
             <div className="space-y-2">
                 <Label htmlFor="pos-container">Envase</Label>
                 <Select value={containerId} onValueChange={chooseContainer}>
-                    <SelectTrigger id="pos-container"><SelectValue placeholder="Elegí un envase" /></SelectTrigger>
+                    <SelectTrigger id="pos-container"><SelectValue placeholder="Elige un envase" /></SelectTrigger>
                     <SelectContent>
                         {containers.map((c) => (
                             <SelectItem key={c.id} value={String(c.id)}>
@@ -83,7 +83,7 @@ export default function PosLineBuilder({ containers, perfumes, pheromonePricePer
                 <Label htmlFor="pos-search">Extracto</Label>
                 <Input id="pos-search" value={search} placeholder="Buscar extracto…" onChange={(e) => setSearch(e.target.value)} />
                 <Select value={perfumeId} onValueChange={setPerfumeId}>
-                    <SelectTrigger id="pos-perfume" aria-label="Extracto"><SelectValue placeholder="Elegí un extracto" /></SelectTrigger>
+                    <SelectTrigger id="pos-perfume" aria-label="Extracto"><SelectValue placeholder="Elige un extracto" /></SelectTrigger>
                     <SelectContent>
                         {filteredPerfumes.map((p) => (
                             <SelectItem key={p.id} value={String(p.id)}>
