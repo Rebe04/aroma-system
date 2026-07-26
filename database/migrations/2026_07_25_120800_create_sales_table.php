@@ -1,4 +1,6 @@
-<?php // database/migrations/2026_07_25_120800_create_sales_table.php
+<?php
+
+// database/migrations/2026_07_25_120800_create_sales_table.php
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;

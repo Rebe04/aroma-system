@@ -1,10 +1,13 @@
-<?php // tests/Feature/ShiftActionsTest.php
+<?php
+
+// tests/Feature/ShiftActionsTest.php
 use App\Actions\CloseShift;
 use App\Actions\OpenShift;
 use App\Models\Branch;
 use App\Models\Sale;
 use App\Models\Shift;
 use App\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Validation\ValidationException;
 
 it('opens a shift for a user with a branch', function () {
@@ -48,4 +51,4 @@ it('the database rejects a second open shift for the same user', function () {
     $user = User::factory()->create(['branch_id' => Branch::factory()->create()->id]);
     Shift::factory()->create(['user_id' => $user->id]); // open (factory default)
     Shift::factory()->create(['user_id' => $user->id]); // second open -> constraint violation
-})->throws(Illuminate\Database\QueryException::class);
+})->throws(QueryException::class);

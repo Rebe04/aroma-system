@@ -1,4 +1,6 @@
-<?php // tests/Feature/SaleModelTest.php
+<?php
+
+// tests/Feature/SaleModelTest.php
 use App\Enums\OunceSource;
 use App\Models\Sale;
 use App\Models\SaleItem;
