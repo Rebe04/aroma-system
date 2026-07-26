@@ -132,7 +132,7 @@ export default function AppSidebar() {
                                 <NavLink href={route('inventory.index')} icon={Boxes} label="Stock" active={current === '/stock' || current.startsWith('/stock/insumos')} />
                             )}
                             {can.viewInventoryLogs && (
-                                <NavLink href={route('inventory-logs.index')} icon={ScrollText} label="Movimientos" active={isActive('/stock/movimientos')} />
+                                <NavLink href={route('inventory-logs.index')} icon={ScrollText} label="Movimientos" active={isActive('/stock/movimientos') || isActive('/stock/insumos/movimientos')} />
                             )}
                         </SidebarMenu>
                     </SidebarGroup>

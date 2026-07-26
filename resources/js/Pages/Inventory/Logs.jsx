@@ -3,6 +3,7 @@ import { ArrowRight, ScrollText } from 'lucide-react';
 import AppLayout from '@/Layouts/AppLayout';
 import PageHeader from '@/Components/PageHeader';
 import EmptyState from '@/Components/EmptyState';
+import MovementTabs from '@/Components/MovementTabs';
 import Pagination from '@/Components/DataTable/Pagination';
 import { Card, CardContent } from '@/Components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/Components/ui/select';
@@ -18,6 +19,10 @@ export default function Logs({ logs, filters, branches, perfumes }) {
     return (
         <AppLayout title="Movimientos" breadcrumbs={[{ label: 'Inventario' }]}>
             <PageHeader title="Movimientos de stock" description="Cada reabastecimiento: quién, cuándo y cuánto. Solo lectura." />
+
+            <div className="mb-4">
+                <MovementTabs active="extractos" />
+            </div>
 
             <Card className="rounded-lg">
                 <CardContent className="flex flex-wrap items-center gap-3 p-6 pb-0">
