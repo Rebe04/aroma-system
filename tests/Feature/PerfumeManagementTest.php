@@ -2,6 +2,7 @@
 
 use App\Actions\RestockInventory;
 use App\Models\Branch;
+use App\Models\Category;
 use App\Models\InventoryItem;
 use App\Models\InventoryLog;
 use App\Models\Perfume;
@@ -10,6 +11,7 @@ use App\Models\User;
 beforeEach(function () {
     $this->admin = User::factory()->admin()->create();
     $this->vendedor = User::factory()->vendedor()->create();
+    $this->category = Category::factory()->create();
 });
 
 it('refuses the perfume list to a vendedor', function () {
@@ -32,6 +34,7 @@ it('lets an admin create a perfume and auto-assigns a uuid', function () {
     $this->actingAs($this->admin)->post('/perfumes', [
         'name' => 'Sándalo Místico',
         'description' => 'Amaderado intenso.',
+        'category_id' => $this->category->id,
         'is_active' => true,
     ])->assertRedirect(route('perfumes.index'));
 
@@ -49,6 +52,7 @@ it('lets an admin create a perfume with initial stock and records a movement', f
     $this->actingAs($this->admin)->post('/perfumes', [
         'name' => 'Vainilla Negra',
         'description' => 'Dulce y profundo.',
+        'category_id' => $this->category->id,
         'is_active' => true,
         'branch_id' => $branch->id,
         'ounces' => 8.5,
@@ -71,6 +75,7 @@ it('lets an admin create a perfume with initial stock and records a movement', f
 it('lets an admin create a perfume without initial stock and creates no inventory item', function () {
     $this->actingAs($this->admin)->post('/perfumes', [
         'name' => 'Cedro Puro',
+        'category_id' => $this->category->id,
         'is_active' => true,
     ])->assertRedirect(route('perfumes.index'));
 
@@ -126,6 +131,7 @@ it('rolls back the perfume when seeding the initial stock fails', function () {
 
     expect(fn () => $this->actingAs($this->admin)->post('/perfumes', [
         'name' => 'Perfume Fantasma',
+        'category_id' => $this->category->id,
         'is_active' => true,
         'branch_id' => $branch->id,
         'ounces' => 5,
@@ -135,10 +141,10 @@ it('rolls back the perfume when seeding the initial stock fails', function () {
 });
 
 it('lets an admin update a perfume', function () {
-    $perfume = Perfume::factory()->create();
+    $perfume = Perfume::factory()->create(['category_id' => $this->category->id]);
 
     $this->actingAs($this->admin)
-        ->patch("/perfumes/{$perfume->id}", ['name' => 'Nuevo Nombre', 'is_active' => false])
+        ->patch("/perfumes/{$perfume->id}", ['name' => 'Nuevo Nombre', 'category_id' => $this->category->id, 'is_active' => false])
         ->assertRedirect(route('perfumes.index'));
 
     expect($perfume->fresh())->name->toBe('Nuevo Nombre')->is_active->toBeFalse();

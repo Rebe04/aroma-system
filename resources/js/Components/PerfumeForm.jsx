@@ -16,7 +16,7 @@ function Field({ id, label, error, children }) {
     );
 }
 
-export default function PerfumeForm({ form, onSubmit, submitLabel, branchOptions = null, footer = null }) {
+export default function PerfumeForm({ form, onSubmit, submitLabel, branchOptions = null, categoryOptions = null, footer = null }) {
     const { data, setData, processing, errors } = form;
 
     return (
@@ -24,6 +24,21 @@ export default function PerfumeForm({ form, onSubmit, submitLabel, branchOptions
             <Field id="name" label="Nombre del extracto" error={errors.name}>
                 <Input id="name" value={data.name} required aria-invalid={Boolean(errors.name)} onChange={(e) => setData('name', e.target.value)} />
             </Field>
+
+            {categoryOptions && (
+                <Field id="category_id" label="Categoría" error={errors.category_id}>
+                    <Select value={data.category_id ? String(data.category_id) : ''} onValueChange={(v) => setData('category_id', v)}>
+                        <SelectTrigger id="category_id" aria-invalid={Boolean(errors.category_id)}>
+                            <SelectValue placeholder="Elegí una categoría" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {categoryOptions.map((o) => (
+                                <SelectItem key={o.value} value={String(o.value)}>{o.label}</SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                </Field>
+            )}
 
             <Field id="description" label="Descripción" error={errors.description}>
                 <Textarea id="description" value={data.description} rows={3} aria-invalid={Boolean(errors.description)} onChange={(e) => setData('description', e.target.value)} />

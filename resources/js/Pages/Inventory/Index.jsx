@@ -14,7 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/Components/ui/table';
 import { formatOunces } from '@/lib/format';
 
-export default function Index({ branches, selectedBranchId, items, stats, filters, canSwitchBranch, canManagePerfumes, restock }) {
+export default function Index({ branches, selectedBranchId, items, stats, filters, canSwitchBranch, canManagePerfumes, restock, categoryOptions }) {
     const [restocking, setRestocking] = useState(null);
     const [creating, setCreating] = useState(false);
 
@@ -96,7 +96,7 @@ export default function Index({ branches, selectedBranchId, items, stats, filter
             )}
 
             {restocking && <RestockDialog branchId={selectedBranchId} perfume={restocking} onClose={() => setRestocking(null)} />}
-            {creating && <NewPerfumeDialog branchId={selectedBranchId} onClose={() => setCreating(false)} />}
+            {creating && <NewPerfumeDialog branchId={selectedBranchId} categoryOptions={categoryOptions} onClose={() => setCreating(false)} />}
         </AppLayout>
     );
 }

@@ -6,6 +6,7 @@ use App\Actions\RestockInventory;
 use App\Http\Requests\StorePerfumeRequest;
 use App\Http\Requests\UpdatePerfumeRequest;
 use App\Models\Branch;
+use App\Models\Category;
 use App\Models\Perfume;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -55,12 +56,13 @@ class PerfumeController extends Controller
             'branchOptions' => Branch::active()->orderBy('name')->get(['id', 'name'])
                 ->map(fn (Branch $b) => ['value' => $b->id, 'label' => $b->name])
                 ->all(),
+            'categoryOptions' => $this->categoryOptions(),
         ]);
     }
 
     public function store(StorePerfumeRequest $request, RestockInventory $restocker): RedirectResponse
     {
-        $attributes = $request->safe()->only(['name', 'description', 'is_active']);
+        $attributes = $request->safe()->only(['name', 'description', 'category_id', 'is_active']);
 
         if (! $request->filled('ounces')) {
             Perfume::create($attributes);
@@ -97,14 +99,16 @@ class PerfumeController extends Controller
                 'uuid' => $perfume->uuid,
                 'name' => $perfume->name,
                 'description' => $perfume->description,
+                'category_id' => $perfume->category_id,
                 'is_active' => $perfume->is_active,
             ],
+            'categoryOptions' => $this->categoryOptions(),
         ]);
     }
 
     public function update(UpdatePerfumeRequest $request, Perfume $perfume): RedirectResponse
     {
-        $perfume->update($request->safe()->only(['name', 'description', 'is_active']));
+        $perfume->update($request->safe()->only(['name', 'description', 'category_id', 'is_active']));
 
         return to_route('perfumes.index')->with('success', 'Perfume actualizado.');
     }
@@ -116,5 +120,15 @@ class PerfumeController extends Controller
         $perfume->delete();
 
         return to_route('perfumes.index')->with('success', 'Perfume eliminado.');
+    }
+
+    /**
+     * @return list<array{value: int, label: string}>
+     */
+    private function categoryOptions(): array
+    {
+        return Category::active()->orderBy('name')->get(['id', 'name'])
+            ->map(fn (Category $c) => ['value' => $c->id, 'label' => $c->name])
+            ->all();
     }
 }

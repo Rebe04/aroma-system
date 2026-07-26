@@ -21,6 +21,7 @@ class StorePerfumeRequest extends FormRequest
             'is_active' => ['boolean'],
             'ounces' => ['nullable', 'numeric', 'gt:0', 'max:99999.99', 'decimal:0,2'],
             'branch_id' => ['nullable', 'required_with:ounces', 'integer', Rule::exists('branches', 'id')->where('is_active', true)->whereNull('deleted_at')],
+            'category_id' => ['required', 'integer', Rule::exists('categories', 'id')->where('is_active', true)->whereNull('deleted_at')],
         ];
     }
 
@@ -29,6 +30,8 @@ class StorePerfumeRequest extends FormRequest
         return [
             'ounces.gt' => 'Ingresá una cantidad de onzas mayor a cero.',
             'branch_id.required_with' => 'Elegí la sucursal para el stock inicial.',
+            'category_id.required' => 'Elegí una categoría.',
+            'category_id.exists' => 'La categoría seleccionada no está disponible.',
         ];
     }
 

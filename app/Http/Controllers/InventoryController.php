@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\Role;
 use App\Models\Branch;
+use App\Models\Category;
 use App\Models\InventoryItem;
 use App\Models\Perfume;
 use Illuminate\Database\Eloquent\Builder;
@@ -59,6 +60,8 @@ class InventoryController extends Controller
             ];
         }
 
+        $canManagePerfumes = $actor->can('create', Perfume::class);
+
         return Inertia::render('Inventory/Index', [
             'branches' => $branches->values(),
             'selectedBranchId' => $selectedBranch?->id,
@@ -66,8 +69,15 @@ class InventoryController extends Controller
             'stats' => $stats,
             'filters' => ['search' => $search],
             'canSwitchBranch' => $canSwitchBranch,
-            'canManagePerfumes' => $actor->can('create', Perfume::class),
+            'canManagePerfumes' => $canManagePerfumes,
             'restock' => $actor->can('restock', InventoryItem::class),
+            // Only fetched for actors who can actually open NewPerfumeDialog —
+            // that dialog is the sole consumer of this prop.
+            'categoryOptions' => $canManagePerfumes
+                ? Category::active()->orderBy('name')->get(['id', 'name'])
+                    ->map(fn (Category $c) => ['value' => $c->id, 'label' => $c->name])
+                    ->all()
+                : [],
         ]);
     }
 }
