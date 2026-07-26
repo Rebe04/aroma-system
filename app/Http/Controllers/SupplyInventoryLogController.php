@@ -14,13 +14,14 @@ class SupplyInventoryLogController extends Controller
         $this->authorize('viewAny', SupplyInventoryLog::class);
 
         $logs = SupplyInventoryLog::query()
-            ->with(['user:id,name', 'item.supply:id,name'])
+            ->with(['user:id,name', 'item.branch:id,name', 'item.supply:id,name'])
             ->latest()
             ->paginate(20)
             ->withQueryString()
             ->through(fn (SupplyInventoryLog $log) => [
                 'id' => $log->id,
                 'user' => $log->user?->name ?? 'Usuario eliminado',
+                'branch' => $log->item->branch?->name ?? 'Sucursal eliminada',
                 'supply' => $log->item->supply?->name ?? 'Insumo eliminado',
                 'quantity_before' => (float) $log->quantity_before,
                 'quantity_after' => (float) $log->quantity_after,

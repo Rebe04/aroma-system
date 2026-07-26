@@ -28,6 +28,7 @@ export default function Logs({ logs }) {
                                     <TableRow>
                                         <TableHead>Fecha</TableHead>
                                         <TableHead>Insumo</TableHead>
+                                        <TableHead>Sucursal</TableHead>
                                         <TableHead>Usuario</TableHead>
                                         <TableHead>Antes</TableHead>
                                         <TableHead>Después</TableHead>
@@ -41,9 +42,10 @@ export default function Logs({ logs }) {
                                             <TableCell>
                                                 <span className="font-medium">{log.supply}</span>
                                             </TableCell>
+                                            <TableCell className="text-muted-foreground">{log.branch}</TableCell>
                                             <TableCell>{log.user}</TableCell>
                                             <TableCell className="tabular-nums text-muted-foreground">{formatQuantity(log.quantity_before)}</TableCell>
-                                            <TableCell className={`tabular-nums font-medium ${Number(log.quantity_after) < 0 ? 'text-destructive' : 'text-muted-foreground'}`}>
+                                            <TableCell className={`tabular-nums font-medium ${Number(log.quantity_after) < 0 ? 'text-danger' : 'text-muted-foreground'}`}>
                                                 {formatQuantity(log.quantity_after)}
                                             </TableCell>
                                             <TableCell className="text-muted-foreground">{log.note || '—'}</TableCell>
