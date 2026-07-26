@@ -26,10 +26,18 @@ class DemoSeeder extends Seeder
         User::where('email', 'admin@aroma.test')->update(['branch_id' => $branches->first()->id]);
         User::where('email', 'vendedor@aroma.test')->update(['branch_id' => $branches->first()->id]);
 
+        $disenador = Category::create(['name' => 'Diseñador', 'price_per_oz' => 20]);
+        $nicho = Category::create(['name' => 'Nicho', 'price_per_oz' => 35]);
+
+        // Assign each demo perfume a category up front (alternating) so the
+        // PerfumeFactory default never fires and creates a throwaway category.
         $perfumes = collect([
             'Vainilla Noir', 'Ámbar Real', 'Sándalo Místico',
             'Cítrico Fresh', 'Oud Intenso', 'Rosa Absoluta',
-        ])->map(fn (string $name) => Perfume::factory()->create(['name' => $name]));
+        ])->map(fn (string $name, int $i) => Perfume::factory()->create([
+            'name' => $name,
+            'category_id' => $i % 2 === 0 ? $disenador->id : $nicho->id,
+        ]));
 
         // Stock the first branch with a few extracts so the Stock screen and
         // movement log have something to show out of the box.
@@ -40,12 +48,6 @@ class DemoSeeder extends Seeder
                 'quantity_oz' => fake()->randomFloat(2, 5, 60),
             ]);
         }
-
-        $disenador = Category::create(['name' => 'Diseñador', 'price_per_oz' => 20]);
-        $nicho = Category::create(['name' => 'Nicho', 'price_per_oz' => 35]);
-
-        // Give each demo perfume a category (alternating).
-        $perfumes->each(fn ($p, $i) => $p->update(['category_id' => $i % 2 === 0 ? $disenador->id : $nicho->id]));
 
         $env60 = Supply::factory()->container(60, 0)->create(['name' => 'Envase 60ml']);
         $env100 = Supply::factory()->container(100, 0)->create(['name' => 'Envase 100ml']);
