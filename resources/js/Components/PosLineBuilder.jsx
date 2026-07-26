@@ -46,7 +46,13 @@ export default function PosLineBuilder({ containers, perfumes, pheromonePricePer
         const total = perfume
             ? roundedOz * Number(perfume.price_per_oz ?? 0) + Number(container?.price ?? 0) + wholeDrops * Number(pheromonePricePerDrop)
             : 0;
-        onAdd({ id: crypto.randomUUID(), container, perfume, ounces: roundedOz, drops: wholeDrops, lineTotal: total });
+        // crypto.randomUUID only exists in a secure context, and this POS is
+        // expected to run over plain http on the shop's LAN — there it would be
+        // undefined and throw, disabling the cart entirely. The fallback keeps
+        // ids unique enough for a client-side cart: onRemove filters by
+        // equality, so two lines added in the same millisecond must not collide.
+        const lineId = crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        onAdd({ id: lineId, container, perfume, ounces: roundedOz, drops: wholeDrops, lineTotal: total });
         setPerfumeId('');
         // Re-prefill from the still-selected container instead of clearing
         // to '' — chooseContainer only re-runs on a Select value *change*, so
