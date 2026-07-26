@@ -35,7 +35,7 @@ class SupplyInventoryController extends Controller
         $typeEnum = SupplyType::tryFrom($type);
 
         $items = collect();
-        $stats = ['supplies' => 0, 'negative' => 0];
+        $stats = ['supplies' => 0, 'out_of_stock' => 0, 'negative' => 0];
 
         if ($selectedBranch !== null) {
             $base = SupplyInventoryItem::query()
@@ -43,8 +43,12 @@ class SupplyInventoryController extends Controller
                 ->where('supply_inventory_items.branch_id', $selectedBranch->id)
                 ->when($typeEnum !== null, fn ($q) => $q->where('supplies.type', $type));
 
+            // "Sin stock" (out_of_stock) is <= 0 — nothing sellable left. It
+            // deliberately overlaps with "negativos" (< 0) — the books
+            // reading negative — matching Fase 2's Inventory/Index vocabulary.
             $stats = [
                 'supplies' => (clone $base)->count(),
+                'out_of_stock' => (clone $base)->where('supply_inventory_items.quantity', '<=', 0)->count(),
                 'negative' => (clone $base)->where('supply_inventory_items.quantity', '<', 0)->count(),
             ];
 

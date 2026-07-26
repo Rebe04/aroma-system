@@ -107,6 +107,25 @@ it('shows the supply stock of the selected branch to an admin, filterable by typ
             ->where('items.data.0.quantity', 5.5));
 });
 
+it('reports supplies, out_of_stock and negative stock counts for the branch', function () {
+    $branch = Branch::factory()->create();
+    $positive = Supply::factory()->alcohol()->create();
+    $zero = Supply::factory()->container()->create();
+    $negative = Supply::factory()->pheromone()->create();
+
+    SupplyInventoryItem::factory()->create(['branch_id' => $branch->id, 'supply_id' => $positive->id, 'quantity' => 5]);
+    SupplyInventoryItem::factory()->create(['branch_id' => $branch->id, 'supply_id' => $zero->id, 'quantity' => 0]);
+    SupplyInventoryItem::factory()->create(['branch_id' => $branch->id, 'supply_id' => $negative->id, 'quantity' => -2]);
+
+    $this->actingAs(User::factory()->create(['role' => Role::Admin]))
+        ->get(route('supply-inventory.index', ['branch' => $branch->id]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('stats.supplies', 3)
+            ->where('stats.out_of_stock', 2)
+            ->where('stats.negative', 1));
+});
+
 it('locks a vendedor to their own branch on the supply stock screen', function () {
     $own = Branch::factory()->create();
     $other = Branch::factory()->create();

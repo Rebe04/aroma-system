@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Enums\Role;
 use App\Models\InventoryItem;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -21,6 +22,18 @@ class AdjustInventoryRequest extends FormRequest
             'quantity' => ['required', 'numeric', 'gte:0', 'max:99999.99', 'decimal:0,2'],
             'reason' => ['required', 'string', 'max:255'],
         ];
+    }
+
+    /**
+     * Adjust is manager-only per InventoryItemPolicy, so a Vendedor never
+     * reaches this request in practice — but force their branch anyway as
+     * defense in depth, mirroring AdjustSupplyInventoryRequest.
+     */
+    protected function prepareForValidation(): void
+    {
+        if ($this->user()->role === Role::Vendedor) {
+            $this->merge(['branch_id' => $this->user()->branch_id]);
+        }
     }
 
     public function messages(): array
