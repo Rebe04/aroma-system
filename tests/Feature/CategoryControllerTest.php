@@ -28,3 +28,14 @@ it('forbids a vendedor', function () {
     $this->actingAs(User::factory()->create(['role' => Role::Vendedor]))
         ->get(route('categories.index'))->assertForbidden();
 });
+
+it('allows reusing the name of a soft deleted category', function () {
+    $deleted = Category::create(['name' => 'Nicho', 'price_per_oz' => 30]);
+    $deleted->delete();
+
+    $this->actingAs(User::factory()->create(['role' => Role::Admin]))
+        ->post(route('categories.store'), ['name' => 'Nicho', 'price_per_oz' => 25, 'is_active' => true])
+        ->assertRedirect(route('categories.index'));
+
+    expect(Category::where('name', 'Nicho')->exists())->toBeTrue();
+});
