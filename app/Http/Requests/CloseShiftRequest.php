@@ -2,14 +2,13 @@
 
 namespace App\Http\Requests;
 
-use App\Models\Shift;
 use Illuminate\Foundation\Http\FormRequest;
 
 class CloseShiftRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()->can('close', Shift::class);
+        return $this->user()->can('close', $this->route('shift'));
     }
 
     public function rules(): array

@@ -28,8 +28,18 @@ class ShiftPolicy
         return $actor->branch_id !== null;
     }
 
-    public function close(User $actor): bool
+    /**
+     * Class-level check (CloseShiftRequest, "can I close shifts at all") when
+     * $shift is omitted; instance-level check ("can I close this one") when
+     * it's given — a manager may view any shift but may only close their own,
+     * so viewing and closing are deliberately different gates.
+     */
+    public function close(User $actor, ?Shift $shift = null): bool
     {
-        return $actor->branch_id !== null;
+        if ($actor->branch_id === null) {
+            return false;
+        }
+
+        return $shift === null || $shift->user_id === $actor->id;
     }
 }

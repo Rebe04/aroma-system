@@ -31,7 +31,7 @@ export default function Show({ shift }) {
                 title="Arqueo de caja"
                 description={`${shift.user} • ${shift.branch} • ${formatDate(shift.opened_at)}`}
                 action={
-                    shift.is_open && (
+                    shift.can_close && (
                         <Button onClick={() => setCloseDialogOpen(true)}>Cerrar turno</Button>
                     )
                 }

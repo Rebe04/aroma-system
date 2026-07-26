@@ -47,6 +47,17 @@ it('forbids a vendedor from closing another user\'s shift', function () {
     expect($shift->fresh()->isOpen())->toBeTrue();
 });
 
+it('forbids a manager from closing another user\'s shift', function () {
+    $owner = User::factory()->create(['role' => Role::Vendedor, 'branch_id' => Branch::factory()->create()->id]);
+    $admin = User::factory()->create(['role' => Role::Admin, 'branch_id' => Branch::factory()->create()->id]);
+    $shift = app(OpenShift::class)->handle($owner, 1000);
+
+    $this->actingAs($admin)
+        ->patch(route('shifts.close', $shift), ['counted_amount' => 1000])
+        ->assertForbidden();
+    expect($shift->fresh()->isOpen())->toBeTrue();
+});
+
 it('narrows the shifts index to only the vendedor\'s own shifts', function () {
     $mine = User::factory()->create(['role' => Role::Vendedor, 'branch_id' => Branch::factory()->create()->id]);
     $myShift = Shift::factory()->create(['user_id' => $mine->id]);

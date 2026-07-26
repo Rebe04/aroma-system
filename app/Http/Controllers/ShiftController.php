@@ -54,7 +54,7 @@ class ShiftController extends Controller
         ]);
     }
 
-    public function show(Shift $shift): Response
+    public function show(Request $request, Shift $shift): Response
     {
         $this->authorize('view', $shift);
 
@@ -79,6 +79,7 @@ class ShiftController extends Controller
                 'opened_at' => $shift->opened_at->toIso8601String(),
                 'closed_at' => $shift->closed_at?->toIso8601String(),
                 'is_open' => $shift->isOpen(),
+                'can_close' => $shift->isOpen() && $request->user()->can('close', $shift),
                 'opening_float' => $shift->opening_float,
                 'sales_count' => $salesCount,
                 'sales_total' => $salesTotal,
@@ -111,9 +112,9 @@ class ShiftController extends Controller
 
     public function close(CloseShiftRequest $request, Shift $shift, CloseShift $closer): RedirectResponse
     {
-        $this->authorize('view', $shift);
+        $this->authorize('close', $shift);
 
-        $closer->handle($shift, (float) $request->validated('counted_amount'), $request->validated('note'));
+        $closer->handle($request->user(), $shift, (float) $request->validated('counted_amount'), $request->validated('note'));
 
         return to_route('shifts.show', $shift)->with('success', 'Turno cerrado.');
     }

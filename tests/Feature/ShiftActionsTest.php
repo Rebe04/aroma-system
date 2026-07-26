@@ -34,7 +34,7 @@ it('closes a shift and computes the difference against float plus sales', functi
     Sale::factory()->for($shift)->create(['total' => 2500]);
     Sale::factory()->for($shift)->create(['total' => 500]);
 
-    $closed = app(CloseShift::class)->handle($shift, 4200, 'ok');
+    $closed = app(CloseShift::class)->handle($user, $shift, 4200, 'ok');
 
     expect($closed->sales_count)->toBe(2)
         ->and((float) $closed->sales_total)->toBe(3000.00)
@@ -44,7 +44,15 @@ it('closes a shift and computes the difference against float plus sales', functi
 
 it('refuses to close an already closed shift', function () {
     $shift = Shift::factory()->closed()->create();
-    app(CloseShift::class)->handle($shift, 1000, null);
+    app(CloseShift::class)->handle($shift->user, $shift, 1000, null);
+})->throws(ValidationException::class);
+
+it('refuses to close a shift that belongs to someone else', function () {
+    $owner = User::factory()->create(['branch_id' => Branch::factory()->create()->id]);
+    $intruder = User::factory()->create(['branch_id' => Branch::factory()->create()->id]);
+    $shift = app(OpenShift::class)->handle($owner, 1000);
+
+    app(CloseShift::class)->handle($intruder, $shift, 1000, null);
 })->throws(ValidationException::class);
 
 it('the database rejects a second open shift for the same user', function () {

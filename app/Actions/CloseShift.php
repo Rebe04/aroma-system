@@ -4,15 +4,25 @@ namespace App\Actions;
 
 use App\Models\Sale;
 use App\Models\Shift;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class CloseShift
 {
-    public function handle(Shift $shift, float $countedAmount, ?string $note): Shift
+    public function handle(User $actor, Shift $shift, float $countedAmount, ?string $note): Shift
     {
-        return DB::transaction(function () use ($shift, $countedAmount, $note) {
+        return DB::transaction(function () use ($actor, $shift, $countedAmount, $note) {
             $shift = Shift::query()->whereKey($shift->id)->lockForUpdate()->firstOrFail();
+
+            // Defence in depth behind ShiftPolicy::close() — the policy is
+            // what actually gates the HTTP request, but the action must not
+            // trust callers to have checked it first.
+            if ($shift->user_id !== $actor->id) {
+                throw ValidationException::withMessages([
+                    'counted_amount' => 'No podés cerrar un turno ajeno.',
+                ]);
+            }
 
             if (! $shift->isOpen()) {
                 throw ValidationException::withMessages([
