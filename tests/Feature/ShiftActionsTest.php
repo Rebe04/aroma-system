@@ -4,7 +4,9 @@
 use App\Actions\CloseShift;
 use App\Actions\OpenShift;
 use App\Models\Branch;
+use App\Models\PaymentMethod;
 use App\Models\Sale;
+use App\Models\SalePayment;
 use App\Models\Shift;
 use App\Models\User;
 use Illuminate\Database\QueryException;
@@ -28,18 +30,43 @@ it('refuses to open without a branch', function () {
     app(OpenShift::class)->handle($user, 1000);
 })->throws(ValidationException::class);
 
-it('closes a shift and computes the difference against float plus sales', function () {
-    $user = User::factory()->create(['branch_id' => Branch::factory()->create()->id]);
+it('closes a shift and computes the difference against float plus cash sales', function () {
+    $branch = Branch::factory()->create();
+    $user = User::factory()->create(['branch_id' => $branch->id]);
     $shift = app(OpenShift::class)->handle($user, 1000);
-    Sale::factory()->for($shift)->create(['total' => 2500]);
-    Sale::factory()->for($shift)->create(['total' => 500]);
+
+    $cash = PaymentMethod::where('name', 'Efectivo')->value('id');
+    foreach ([2500, 500] as $amount) {
+        $sale = Sale::factory()->for($shift)->create(['subtotal' => $amount, 'total' => $amount]);
+        SalePayment::factory()->create(['sale_id' => $sale->id, 'payment_method_id' => $cash, 'amount' => $amount]);
+    }
 
     $closed = app(CloseShift::class)->handle($user, $shift, 4200, 'ok');
 
-    expect($closed->sales_count)->toBe(2)
+    expect($closed->isOpen())->toBeFalse()
         ->and((float) $closed->sales_total)->toBe(3000.00)
-        ->and((float) $closed->difference)->toBe(200.00) // 4200 - (1000 + 3000)
-        ->and($closed->isOpen())->toBeFalse();
+        ->and((float) $closed->cash_total)->toBe(3000.00)
+        ->and((float) $closed->difference)->toBe(200.00); // 4200 - (1000 + 3000)
+});
+
+it('leaves a non-cash sale out of the drawer', function () {
+    $branch = Branch::factory()->create();
+    $user = User::factory()->create(['branch_id' => $branch->id]);
+    $shift = app(OpenShift::class)->handle($user, 1000);
+
+    $sale = Sale::factory()->for($shift)->create(['subtotal' => 3000, 'total' => 3000]);
+    SalePayment::factory()->create([
+        'sale_id' => $sale->id,
+        'payment_method_id' => PaymentMethod::where('name', 'Transferencia')->value('id'),
+        'amount' => 3000,
+    ]);
+
+    // Facturo 3000, pero en la caja solo esta el fondo. Contar 1000 cuadra.
+    $closed = app(CloseShift::class)->handle($user, $shift, 1000, null);
+
+    expect((float) $closed->sales_total)->toBe(3000.00)
+        ->and((float) $closed->cash_total)->toBe(0.00)
+        ->and((float) $closed->difference)->toBe(0.00);
 });
 
 it('refuses to close an already closed shift', function () {
