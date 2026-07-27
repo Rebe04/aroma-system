@@ -59,10 +59,6 @@ export function ozToMl(oz) {
     return Number(oz ?? 0) * OZ_IN_ML;
 }
 
-export function mlToOz(ml) {
-    return Number(ml ?? 0) / OZ_IN_ML;
-}
-
 const OZ2 = new Intl.NumberFormat('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export function formatMl(ml) {

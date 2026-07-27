@@ -81,7 +81,7 @@ export default function PosLineBuilder({ containers, perfumes, pheromonePricePer
 
             <div className="space-y-2">
                 <Label htmlFor="pos-perfume">Extracto</Label>
-                <PerfumeCombobox perfumes={perfumes} value={perfumeId} onChange={setPerfumeId} />
+                <PerfumeCombobox id="pos-perfume" perfumes={perfumes} value={perfumeId} onChange={setPerfumeId} />
             </div>
 
             <div className="grid grid-cols-2 gap-4">

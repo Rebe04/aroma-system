@@ -49,7 +49,7 @@
 | `resources/js/Components/PerfumeCombobox.jsx` | Select con búsqueda de extractos |
 | `resources/js/Components/LogFilters.jsx` | Barra de filtros compartida por ambos movimientos |
 | `resources/js/Components/ui/popover.jsx` | Primitiva Radix del combobox |
-| `resources/js/lib/search.js` | Normalización sin tildes |
+| `resources/js/lib/search.js` | Normalización sin tildes ni puntuación |
 
 **Modificar:** `app/Actions/RegisterSale.php`, `app/Actions/CloseShift.php`, `app/Models/{Sale,Shift}.php`, `app/Http/Controllers/{Pos,Sale,Shift,InventoryLog,SupplyInventoryLog}Controller.php`, `app/Http/Requests/StoreSaleRequest.php`, `app/Http/Middleware/HandleInertiaRequests.php`, `routes/web.php`, `database/seeders/DemoSeeder.php`, `database/factories/SaleFactory.php`, `resources/js/Components/{AppSidebar,PosLineBuilder,CloseShiftDialog}.jsx`, `resources/js/Pages/{Pos/Index,Shifts/Show,Inventory/Logs,SupplyInventory/Logs}.jsx`, `resources/js/lib/format.js`, `tests/Pest.php`.
 
@@ -3139,15 +3139,15 @@ Los tres refinamientos que el usuario pidió después de usar el POS. Todo es fr
 - Consumes: `catalog.perfumes[].uuid` (Task 8).
 - Produces: `normalize(text)` y `matches(haystack, needle)` en `lib/search.js`.
 - Produces: `formatMlShort(ml)` en `lib/format.js`.
-- Produces: `PerfumeCombobox({ perfumes, value, onChange })` — `value` es el id como string o `''`.
+- Produces: `PerfumeCombobox({ id, perfumes, value, onChange })` — `value` es el id como string o `''`; `id` se pone en el trigger para que `<Label htmlFor>` lo enfoque, ya que el trigger es un `Button`, no el `SelectTrigger` de antes.
 
 - [ ] **Step 1: Escribe `lib/search.js`**
 
 ```js
-// Busqueda insensible a mayusculas y a tildes. Los nombres de extractos
-// llevan acentos y apostrofos ("J'adore", "Ámbar Real") que nadie escribe con
-// un cliente enfrente, asi que los dos lados de la comparacion se reducen a
-// letras planas en minuscula antes de compararse.
+// Busqueda insensible a mayusculas, a tildes y a puntuacion. Los nombres de
+// extractos llevan acentos y apostrofos ("J'adore", "Ámbar Real") que nadie
+// escribe con un cliente enfrente, asi que los dos lados de la comparacion se
+// reducen a letras, digitos y espacios en minuscula antes de compararse.
 export function normalize(text) {
     return String(text ?? '')
         .normalize('NFD')
@@ -3156,6 +3156,12 @@ export function normalize(text) {
         // invisibles y cualquier editor podria normalizarlos al guardar.
         .replace(/[\u0300-\u036f]/g, '')
         .toLowerCase()
+        // Tambien se quita la puntuacion (apostrofos, guiones, etc.), no solo
+        // los diacriticos: "J'adore" es el ejemplo que motivo esta busqueda y
+        // un cajero real no va a escribir el apostrofo frente a un cliente.
+        // Los espacios se conservan a proposito: quitarlos haria que "ab"
+        // encuentre "Ambar Real", que sorprende mas de lo que ayuda.
+        .replace(/[^a-z0-9\s]/g, '')
         .trim();
 }
 
@@ -3242,7 +3248,7 @@ import { matches } from '@/lib/search';
 // escribir dos letras mas, no una lista mas larga.
 const MAX_RESULTS = 50;
 
-export default function PerfumeCombobox({ perfumes, value, onChange }) {
+export default function PerfumeCombobox({ id, perfumes, value, onChange }) {
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState('');
 
@@ -3269,7 +3275,9 @@ export default function PerfumeCombobox({ perfumes, value, onChange }) {
         <Popover open={open} onOpenChange={(next) => { setOpen(next); if (!next) setQuery(''); }}>
             <PopoverTrigger asChild>
                 <Button
-                    type="button" variant="outline" role="combobox" aria-expanded={open} aria-label="Extracto"
+                    id={id}
+                    type="button" variant="outline" role="combobox" aria-expanded={open}
+                    aria-label={selected ? `Extracto: ${selected.name}` : 'Extracto'}
                     className="w-full justify-between font-normal"
                 >
                     <span className={selected ? 'truncate' : 'truncate text-muted-foreground'}>
@@ -3376,21 +3384,25 @@ El aviso no bloquea la venta: el POS de Fase 3 nunca bloquea por stock. Solo ade
 ```jsx
             <div className="space-y-2">
                 <Label htmlFor="pos-perfume">Extracto</Label>
-                <PerfumeCombobox perfumes={perfumes} value={perfumeId} onChange={setPerfumeId} />
+                <PerfumeCombobox id="pos-perfume" perfumes={perfumes} value={perfumeId} onChange={setPerfumeId} />
             </div>
 ```
+
+El `id` es obligatorio aquí: `PerfumeCombobox` reemplaza el `SelectTrigger id="pos-perfume"` de antes por un `Button`, y sin pasarle el `id` el `<Label htmlFor="pos-perfume">` queda apuntando a nada — clicar la etiqueta no enfocaría ni abriría el combobox.
 
 - [ ] **Step 6: Compila y verifica a mano**
 
 Run: `npm run build`
-Expected: build limpio, sin imports muertos (`mlToOz`, `formatMl`, `useMemo`).
+Expected: build limpio, sin imports muertos (`formatMl`, `useMemo` en `PosLineBuilder.jsx`); `mlToOz` deja de tener consumidores en todo `resources/js` y se borra de `lib/format.js` (no solo su import), no solo se deja de importar en este archivo — verifícalo con un grep al árbol completo antes de borrarlo, `formatMl` se queda porque `Supplies/Index.jsx` la sigue usando.
 
 En el POS:
 1. El select de envases muestra `Envase 100ml · 100 ml · $ 1.800` — sin la conversión a onzas ni el conteo de unidades. Los agotados llevan punto rojo.
 2. Al elegir un envase sin stock aparece *«Este envase no tiene stock en el sistema.»* y **Agregar al carrito** sigue habilitado.
 3. **Onzas arranca en 0** y vuelve a 0 después de agregar, con el envase todavía seleccionado.
-4. El combobox de extractos abre con foco en el campo de búsqueda. Escribir `ambar` encuentra *Ámbar Real*; `AMBAR` también. Pegar los primeros caracteres de un uuid lo encuentra.
-5. Con la lista vacía aparece *«Ningún extracto coincide.»*
+4. El combobox de extractos abre con foco en el campo de búsqueda. Escribir `ambar` encuentra *Ámbar Real*; `AMBAR` también. Pegar los primeros caracteres de un uuid (con o sin guiones) lo encuentra.
+5. Escribir `jadore` (sin apóstrofo) encuentra *J'adore*; escribir `j'adore` (con apóstrofo) también lo encuentra — `matches()` quita puntuación además de tildes, no solo tildes, precisamente porque `J'adore` es el ejemplo que motivó este combobox y un cajero real no escribe el apóstrofo frente a un cliente.
+6. Con la lista vacía aparece *«Ningún extracto coincide.»*
+7. Clicar la etiqueta «Extracto» enfoca/abre el combobox — el `Label htmlFor="pos-perfume"` solo funciona porque `PerfumeCombobox` recibe `id="pos-perfume"` y lo pone en el `Button` que actúa de trigger.
 
 - [ ] **Step 7: Corre la suite completa**
 

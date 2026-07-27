@@ -11,7 +11,7 @@ import { matches } from '@/lib/search';
 // escribir dos letras mas, no una lista mas larga.
 const MAX_RESULTS = 50;
 
-export default function PerfumeCombobox({ perfumes, value, onChange }) {
+export default function PerfumeCombobox({ id, perfumes, value, onChange }) {
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState('');
 
@@ -38,7 +38,9 @@ export default function PerfumeCombobox({ perfumes, value, onChange }) {
         <Popover open={open} onOpenChange={(next) => { setOpen(next); if (!next) setQuery(''); }}>
             <PopoverTrigger asChild>
                 <Button
-                    type="button" variant="outline" role="combobox" aria-expanded={open} aria-label="Extracto"
+                    id={id}
+                    type="button" variant="outline" role="combobox" aria-expanded={open}
+                    aria-label={selected ? `Extracto: ${selected.name}` : 'Extracto'}
                     className="w-full justify-between font-normal"
                 >
                     <span className={selected ? 'truncate' : 'truncate text-muted-foreground'}>
