@@ -4,7 +4,7 @@ import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/Components/ui/select';
-import { formatCurrency, formatMl, formatOunces, mlToOz } from '@/lib/format';
+import { formatCurrency, formatMl, formatOunces, mlToOz, round2 } from '@/lib/format';
 
 export default function PosLineBuilder({ containers, perfumes, pheromonePricePerDrop, onAdd }) {
     const [containerId, setContainerId] = useState('');
@@ -43,8 +43,15 @@ export default function PosLineBuilder({ containers, perfumes, pheromonePricePer
         // with no recourse for the cashier.
         const roundedOz = Number(oz.toFixed(2));
         const wholeDrops = Math.trunc(nDrops);
+        // Redondeado aqui, no solo al sumar el carrito: price_per_oz es
+        // decimal(12,2), asi que una linea puede dar en crudo 30000.015.
+        // RegisterSale redondea cada line_total antes de sumarlos, asi que si
+        // el carrito no hace lo mismo por linea, dos lineas asi dan un
+        // subtotal de cliente que difiere del subtotal del servidor por un
+        // centavo — y el monto precargado en PosPaymentDialog queda rechazado
+        // sin que el cajero tenga forma de corregirlo a mano.
         const total = perfume
-            ? roundedOz * Number(perfume.price_per_oz ?? 0) + Number(container?.price ?? 0) + wholeDrops * Number(pheromonePricePerDrop)
+            ? round2(roundedOz * Number(perfume.price_per_oz ?? 0) + Number(container?.price ?? 0) + wholeDrops * Number(pheromonePricePerDrop))
             : 0;
         // crypto.randomUUID only exists in a secure context, and this POS is
         // expected to run over plain http on the shop's LAN — there it would be

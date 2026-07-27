@@ -2793,14 +2793,36 @@ Entre "Cobrar" y el registro de la venta aparece el diálogo. Abre con una líne
 **Files:**
 - Create: `resources/js/Components/PosPaymentDialog.jsx`
 - Modify: `resources/js/Pages/Pos/Index.jsx`
+- Modify: `resources/js/lib/format.js` — nuevo export `round2`, compartido por el diálogo de cobro y por `PosLineBuilder.jsx` (Task 10 lo sigue usando y añade más funciones ahí, no lo reemplaza).
+- Modify: `resources/js/Components/PosLineBuilder.jsx` — redondea `total` en `add()` a 2 decimales (ver nota debajo); el resto de la reescritura de este archivo es Task 10.
 
 **Interfaces:**
-- Consumes: `catalog.paymentMethods`, `openShift.breakdown` (Task 8); contrato de `sales.store` con `payments` (Task 5).
+- Consumes: `catalog.paymentMethods`, `openShift.breakdown` (Task 8); contrato de `sales.store` con `payments` (Task 5); `round2` de `@/lib/format` (compartido, no una copia local).
 - Produces: `PosPaymentDialog({ subtotal, methods, processing, onConfirm, onCancel })`; `onConfirm` recibe `[{ payment_method_id, amount, reference }]`.
 
-> **El cálculo del recargo tiene que dar exactamente lo mismo que el servidor.** `SurchargeType::on()` hace `round(amount * value / 100, 2)`; el `round2` de aquí replica eso. Si los dos difieren, el cajero ve un total y el cliente paga otro.
+> **El cálculo del recargo se acerca al del servidor, no lo iguala bit a bit.** `SurchargeType::on()` hace `round(amount * value / 100, 2)`; el `round2` de `@/lib/format` se acerca lo suficiente para una previsualización. JS y PHP redondean distinto justo en el borde binario exacto (medio hacia arriba en PHP, medio al par en JS de punto flotante), así que en el peor caso la previsualización del recargo puede diferir del servidor por un centavo — el chequeo de "sin asignar" corre sobre `amount`, no sobre el recargo, así que esa diferencia nunca bloquea ni rechaza la venta. El servidor siempre recalcula y es quien guarda la cifra autoritativa.
+>
+> **Lo que sí tiene que cuadrar exacto es `amount`.** El servidor recibe `round2(r.amount)`, así que todo lo que el diálogo compare contra el subtotal — el monto asignado, el "sin asignar", el gate de `Confirmar` — tiene que sumar esa misma cifra redondeada, no el string crudo del input. Sumar sin redondear deja pasar reparticiones que en crudo cuadran pero que, una vez cada fila se redondea para el envío, no cuadran ya (p. ej. `33333.334 + 33333.333 + 33333.333 = 100000` en crudo, pero `33333.33 × 3 = 99999.99` al enviar) — el servidor rechaza toda la venta con un error que el diálogo nunca advirtió.
 
-- [ ] **Step 1: Escribe `PosPaymentDialog.jsx`**
+- [ ] **Step 1: Añade `round2` a `resources/js/lib/format.js`**
+
+Al final del archivo:
+
+```js
+// Se acerca a round(x, 2) de PHP para redondear plata en el cliente (POS:
+// líneas del carrito, montos y recargos del diálogo de cobro). JS y PHP
+// redondean distinto justo en el borde binario exacto, así que en el peor
+// caso una previsualización puede diferir del servidor por un centavo — el
+// servidor siempre recalcula y es quien guarda la cifra autoritativa; esto
+// es solo una aproximación para mostrarle algo consistente al cajero.
+export function round2(n) {
+    return Math.round((Number(n) || 0) * 100) / 100;
+}
+```
+
+Una sola copia: si el diálogo de cobro y `PosLineBuilder.jsx` cada uno llevan la suya, terminan divirgiendo la primera vez que alguien corrija una en un archivo y se le olvide el otro.
+
+- [ ] **Step 2: Escribe `PosPaymentDialog.jsx`**
 
 ```jsx
 import { useState } from 'react';
@@ -2810,12 +2832,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/Components/ui/select';
-import { formatCurrency } from '@/lib/format';
-
-// Espeja round(x, 2) de PHP. El servidor recalcula el recargo al confirmar; si
-// esta previsualizacion no coincide al centavo, el cajero cobra un numero y el
-// sistema guarda otro.
-const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+import { formatCurrency, round2 } from '@/lib/format';
 
 function surchargeOn(method, amount) {
     if (!method?.surcharge_type) return 0;
@@ -2825,16 +2842,26 @@ function surchargeOn(method, amount) {
 }
 
 export default function PosPaymentDialog({ subtotal, methods, processing, onConfirm, onCancel }) {
+    const noMethods = methods.length === 0;
+
     const [rows, setRows] = useState(() => [
         { key: 'row-0', methodId: String(methods[0]?.id ?? ''), amount: String(round2(subtotal)), reference: '' },
     ]);
 
     const methodOf = (row) => methods.find((m) => String(m.id) === row.methodId) ?? null;
+    // Redondeado, no el string crudo: esta es la cifra que confirm() manda al
+    // servidor, asi que todo lo que compare o sume montos de fila (el total
+    // asignado, el recargo, el "sin asignar") tiene que partir de aqui. Si en
+    // cambio se suma Number(row.amount) sin redondear, tres filas que en crudo
+    // cuadran con el subtotal (33333.334 + 33333.333 + 33333.333 = 100000)
+    // pueden mandarse ya redondeadas (33333.33 x3 = 99999.99) y el servidor
+    // rechaza la venta completa aunque el dialogo la haya dado por buena.
+    const amountOf = (row) => round2(row.amount);
 
     const patch = (key, changes) => setRows((prev) => prev.map((r) => (r.key === key ? { ...r, ...changes } : r)));
     const removeRow = (key) => setRows((prev) => prev.filter((r) => r.key !== key));
     const addRow = () => setRows((prev) => {
-        const assigned = prev.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+        const assigned = prev.reduce((sum, r) => sum + amountOf(r), 0);
         const remaining = round2(subtotal - assigned);
         return [...prev, {
             // El indice no sirve como key: borrar una fila del medio reusaria
@@ -2846,15 +2873,18 @@ export default function PosPaymentDialog({ subtotal, methods, processing, onConf
         }];
     });
 
-    const assigned = round2(rows.reduce((sum, r) => sum + (Number(r.amount) || 0), 0));
+    const assigned = round2(rows.reduce((sum, r) => sum + amountOf(r), 0));
     const unassigned = round2(subtotal - assigned);
-    const surchargeTotal = round2(rows.reduce((sum, r) => sum + surchargeOn(methodOf(r), Number(r.amount) || 0), 0));
+    const isBalanced = Math.abs(unassigned) < 0.005;
+    const isExcess = !isBalanced && unassigned < 0;
+    const surchargeTotal = round2(rows.reduce((sum, r) => sum + surchargeOn(methodOf(r), amountOf(r)), 0));
     const total = round2(subtotal + surchargeTotal);
 
     const missingReference = rows.some((r) => methodOf(r)?.reference_required && r.reference.trim() === '');
-    const canConfirm = rows.length > 0
-        && Math.abs(unassigned) < 0.005
-        && rows.every((r) => (Number(r.amount) || 0) > 0)
+    const canConfirm = !noMethods
+        && rows.length > 0
+        && isBalanced
+        && rows.every((r) => methodOf(r) !== null && amountOf(r) > 0)
         && !missingReference
         && !processing;
 
@@ -2865,97 +2895,107 @@ export default function PosPaymentDialog({ subtotal, methods, processing, onConf
         // cajero. Mismo criterio que PosLineBuilder aplica a las onzas.
         onConfirm(rows.map((r) => ({
             payment_method_id: Number(r.methodId),
-            amount: round2(r.amount),
+            amount: amountOf(r),
             reference: r.reference.trim() || null,
         })));
     };
 
     return (
-        <Dialog open onOpenChange={(open) => !open && onCancel()}>
+        <Dialog open onOpenChange={(open) => !open && !processing && onCancel()}>
             <DialogContent className="sm:max-w-lg">
                 <DialogHeader>
                     <DialogTitle>Cobrar venta</DialogTitle>
                     <DialogDescription>Reparte el subtotal entre los medios de pago que use el cliente.</DialogDescription>
                 </DialogHeader>
 
-                <div className="flex items-center justify-between rounded-lg bg-muted/50 px-4 py-3 text-sm">
-                    <span className="text-muted-foreground">Subtotal</span>
-                    <span className="text-lg font-semibold tabular-nums">{formatCurrency(subtotal)}</span>
-                </div>
+                {noMethods && (
+                    <p role="alert" className="rounded-lg bg-warning-soft px-4 py-3 text-sm text-warning">
+                        No hay medios de pago activos. Pide a un administrador que habilite al menos uno antes de cobrar.
+                    </p>
+                )}
 
-                <div className="space-y-4">
-                    {rows.map((row, index) => {
-                        const method = methodOf(row);
-                        const amount = Number(row.amount) || 0;
-                        const surcharge = surchargeOn(method, amount);
-
-                        return (
-                            <div key={row.key} className="space-y-2 rounded-lg border p-3">
-                                <div className="flex items-center gap-2">
-                                    <Select value={row.methodId} onValueChange={(v) => patch(row.key, { methodId: v, reference: '' })}>
-                                        <SelectTrigger className="flex-1" aria-label={`Medio de pago ${index + 1}`}><SelectValue /></SelectTrigger>
-                                        <SelectContent>
-                                            {methods.map((m) => <SelectItem key={m.id} value={String(m.id)}>{m.name}</SelectItem>)}
-                                        </SelectContent>
-                                    </Select>
-                                    <Input
-                                        type="number" step="0.01" min="0" inputMode="decimal" className="w-32 text-right"
-                                        aria-label={`Monto ${index + 1}`} value={row.amount}
-                                        onChange={(e) => patch(row.key, { amount: e.target.value })}
-                                    />
-                                    {rows.length > 1 && (
-                                        <Button type="button" variant="ghost" size="icon" aria-label={`Quitar el pago ${index + 1}`} onClick={() => removeRow(row.key)}>
-                                            <X className="size-4" />
-                                        </Button>
-                                    )}
-                                </div>
-
-                                {surcharge > 0 && (
-                                    <p className="text-xs text-muted-foreground">
-                                        Recargo {method.surcharge_type === 'porcentual' ? `${method.surcharge_value} %` : 'fijo'} · +{formatCurrency(surcharge)} ·
-                                        <span className="ml-1 font-medium text-foreground">se cobran {formatCurrency(round2(amount + surcharge))}</span>
-                                    </p>
-                                )}
-
-                                {method?.collects_reference && (
-                                    <div className="space-y-1">
-                                        <Label htmlFor={`reference-${row.key}`} className="text-xs">
-                                            Nº de recibo {method.reference_required ? '' : '(opcional)'}
-                                        </Label>
-                                        <Input
-                                            id={`reference-${row.key}`} maxLength={50} value={row.reference}
-                                            aria-invalid={method.reference_required && row.reference.trim() === ''}
-                                            onChange={(e) => patch(row.key, { reference: e.target.value })}
-                                        />
-                                    </div>
-                                )}
-                            </div>
-                        );
-                    })}
-
-                    <Button type="button" variant="outline" className="w-full" onClick={addRow}>
-                        <Plus className="size-4" />Agregar medio
-                    </Button>
-                </div>
-
-                <div className="space-y-1 rounded-lg bg-muted/50 px-4 py-3 text-sm">
-                    <div className="flex items-center justify-between">
-                        <span className={Math.abs(unassigned) < 0.005 ? 'text-muted-foreground' : 'font-medium text-danger'}>Sin asignar</span>
-                        <span className={`tabular-nums ${Math.abs(unassigned) < 0.005 ? 'text-muted-foreground' : 'font-medium text-danger'}`}>{formatCurrency(unassigned)}</span>
-                    </div>
-                    {surchargeTotal > 0 && (
-                        <div className="flex items-center justify-between">
-                            <span className="text-muted-foreground">Recargos</span>
-                            <span className="tabular-nums">+{formatCurrency(surchargeTotal)}</span>
+                {!noMethods && (
+                    <>
+                        <div className="flex items-center justify-between rounded-lg bg-muted/50 px-4 py-3 text-sm">
+                            <span className="text-muted-foreground">Subtotal</span>
+                            <span className="text-lg font-semibold tabular-nums">{formatCurrency(subtotal)}</span>
                         </div>
-                    )}
-                    <div className="flex items-center justify-between border-t pt-1 text-base font-semibold">
-                        <span>Total a cobrar</span>
-                        <span className="tabular-nums">{formatCurrency(total)}</span>
-                    </div>
-                </div>
 
-                {missingReference && <p role="alert" className="text-sm text-danger">Ingresa el número de recibo para continuar.</p>}
+                        <div className="space-y-4">
+                            {rows.map((row, index) => {
+                                const method = methodOf(row);
+                                const amount = amountOf(row);
+                                const surcharge = surchargeOn(method, amount);
+
+                                return (
+                                    <div key={row.key} className="space-y-2 rounded-lg border p-3">
+                                        <div className="flex items-center gap-2">
+                                            <Select value={row.methodId} onValueChange={(v) => patch(row.key, { methodId: v, reference: '' })}>
+                                                <SelectTrigger className="flex-1" aria-label={`Medio de pago ${index + 1}`}><SelectValue /></SelectTrigger>
+                                                <SelectContent>
+                                                    {methods.map((m) => <SelectItem key={m.id} value={String(m.id)}>{m.name}</SelectItem>)}
+                                                </SelectContent>
+                                            </Select>
+                                            <Input
+                                                type="number" step="0.01" min="0" inputMode="decimal" className="w-32 text-right"
+                                                aria-label={`Monto ${index + 1}`} value={row.amount}
+                                                onChange={(e) => patch(row.key, { amount: e.target.value })}
+                                            />
+                                            {rows.length > 1 && (
+                                                <Button type="button" variant="ghost" size="icon" aria-label={`Quitar el pago ${index + 1}`} onClick={() => removeRow(row.key)}>
+                                                    <X className="size-4" />
+                                                </Button>
+                                            )}
+                                        </div>
+
+                                        {surcharge > 0 && (
+                                            <p className="text-xs text-muted-foreground">
+                                                Recargo {method.surcharge_type === 'porcentual' ? `${method.surcharge_value} %` : 'fijo'} · +{formatCurrency(surcharge)} ·
+                                                <span className="ml-1 font-medium text-foreground">se cobran {formatCurrency(round2(amount + surcharge))}</span>
+                                            </p>
+                                        )}
+
+                                        {method?.collects_reference && (
+                                            <div className="space-y-1">
+                                                <Label htmlFor={`reference-${row.key}`} className="text-xs">
+                                                    Nº de recibo {method.reference_required ? '' : '(opcional)'}
+                                                </Label>
+                                                <Input
+                                                    id={`reference-${row.key}`} maxLength={50} value={row.reference}
+                                                    aria-invalid={method.reference_required && row.reference.trim() === ''}
+                                                    onChange={(e) => patch(row.key, { reference: e.target.value })}
+                                                />
+                                            </div>
+                                        )}
+                                    </div>
+                                );
+                            })}
+
+                            <Button type="button" variant="outline" className="w-full" onClick={addRow}>
+                                <Plus className="size-4" />Agregar medio
+                            </Button>
+                        </div>
+
+                        <div className="space-y-1 rounded-lg bg-muted/50 px-4 py-3 text-sm">
+                            <div className="flex items-center justify-between">
+                                <span className={isBalanced ? 'text-muted-foreground' : 'font-medium text-danger'}>{isExcess ? 'Sobran' : 'Sin asignar'}</span>
+                                <span className={`tabular-nums ${isBalanced ? 'text-muted-foreground' : 'font-medium text-danger'}`}>{formatCurrency(isExcess ? Math.abs(unassigned) : unassigned)}</span>
+                            </div>
+                            {surchargeTotal > 0 && (
+                                <div className="flex items-center justify-between">
+                                    <span className="text-muted-foreground">Recargos</span>
+                                    <span className="tabular-nums">+{formatCurrency(surchargeTotal)}</span>
+                                </div>
+                            )}
+                            <div className="flex items-center justify-between border-t pt-1 text-base font-semibold">
+                                <span>Total a cobrar</span>
+                                <span className="tabular-nums">{formatCurrency(total)}</span>
+                            </div>
+                        </div>
+
+                        {missingReference && <p role="alert" className="text-sm text-danger">Ingresa el número de recibo para continuar.</p>}
+                    </>
+                )}
 
                 <DialogFooter>
                     <Button variant="ghost" type="button" onClick={onCancel} disabled={processing}>Cancelar</Button>
@@ -2969,7 +3009,40 @@ export default function PosPaymentDialog({ subtotal, methods, processing, onConf
 }
 ```
 
-- [ ] **Step 2: Conecta el diálogo en `Pos/Index.jsx`**
+Notas sobre este componente que no son obvias leyendo el diff:
+- **`amountOf`, no `Number(row.amount)` crudo.** Todo lo que se compara contra el subtotal o se envía al servidor pasa por `round2` primero — sumar valores sin redondear deja pasar reparticiones que el servidor rechaza (ver el callout de arriba).
+- **`noMethods`.** Si `methods` llega vacío (todos los medios de pago inactivos), el diálogo no ofrece filas ni un `Confirmar` habilitado: muestra un aviso y pide activar un medio. Sin este guard, la fila precargada usa `methodId: ''` → `Number('') === 0`, `methodOf` da `null`, y el diálogo dejaría pasar un `payment_method_id: 0` que el servidor rechaza con un toast genérico en vez de bloquear en el diálogo mismo.
+- **"Sobran" cuando se pasa de asignar.** Si el cajero asigna más que el subtotal, `unassigned` es negativo; la etiqueta cambia de "Sin asignar" a "Sobran" y muestra el valor absoluto — un número negativo junto a "Sin asignar" lee como un error de signo, no como un exceso.
+- **`onOpenChange` respeta `processing`.** El botón `Cancelar` ya estaba `disabled={processing}`, pero Esc y el clic en el overlay disparaban `onOpenChange` igual, así que la venta se podía cancelar a mitad de la petición por una vía que el propio diálogo bloqueaba por la otra.
+
+- [ ] **Step 3: Redondea el total de línea en `PosLineBuilder.jsx`**
+
+`price_per_oz` es `decimal(12,2)`, así que una línea puede dar en crudo algo como `30000.015`. `RegisterSale` redondea cada `line_total` a 2 decimales antes de sumarlos (`$lineTotal = round($ounces * $pricePerOz + $containerPrice + $drops * $dropPrice, 2)`); si el carrito no hace lo mismo por línea, dos líneas así producen un subtotal de cliente que difiere del subtotal del servidor por un centavo, y el monto que `PosPaymentDialog` precarga queda rechazado sin que el cajero tenga cómo corregirlo a mano. El arreglo va en `add()`, donde nace la línea — no en el subtotal de `Pos/Index.jsx`, que solo suma lo que cada línea ya trae.
+
+Añade `round2` al import existente de `@/lib/format` y envuelve el cálculo de `total`:
+
+```jsx
+import { formatCurrency, formatMl, formatOunces, mlToOz, round2 } from '@/lib/format';
+```
+
+```jsx
+        const roundedOz = Number(oz.toFixed(2));
+        const wholeDrops = Math.trunc(nDrops);
+        // Redondeado aqui, no solo al sumar el carrito: price_per_oz es
+        // decimal(12,2), asi que una linea puede dar en crudo 30000.015.
+        // RegisterSale redondea cada line_total antes de sumarlos, asi que si
+        // el carrito no hace lo mismo por linea, dos lineas asi dan un
+        // subtotal de cliente que difiere del subtotal del servidor por un
+        // centavo — y el monto precargado en PosPaymentDialog queda rechazado
+        // sin que el cajero tenga forma de corregirlo a mano.
+        const total = perfume
+            ? round2(roundedOz * Number(perfume.price_per_oz ?? 0) + Number(container?.price ?? 0) + wholeDrops * Number(pheromonePricePerDrop))
+            : 0;
+```
+
+Task 10 reescribe buena parte de este archivo (envase, combobox de extractos, onzas en 0) pero no toca `add()` en la parte del cálculo de `total` ni el import de `round2` — su propia sección ya nota que ese import se mantiene.
+
+- [ ] **Step 4: Conecta el diálogo en `Pos/Index.jsx`**
 
 Importa el componente y agrega el estado. Cambia el flujo de `checkout`/`submit`:
 
@@ -3026,7 +3099,7 @@ Y el render de los diálogos al final:
 
 > `StockWarningDialog.onConfirm` ya no envía la venta: ahora solo abre el cobro. Revisa su copy — si su botón dice "Vender de todos modos", cámbialo a "Continuar al cobro", porque ya no es la acción final.
 
-- [ ] **Step 3: Compila y verifica a mano**
+- [ ] **Step 5: Compila y verifica a mano**
 
 Run: `npm run build`
 Expected: build limpio.
@@ -3038,11 +3111,14 @@ Con el entorno levantado, como Vendedor con turno abierto:
 4. Deja el recibo vacío → Confirmar sigue deshabilitado y aparece el aviso.
 5. Confirma con recibo → la venta se registra y el carrito se vacía.
 6. Cierra el turno: el diálogo muestra Efectivo y Datáfono por separado, y **Efectivo esperado** solo suma el fondo más lo de efectivo.
+7. Asigna más del subtotal (p. ej. $105.000 sobre una venta de $100.000) → la etiqueta cambia a *Sobran* con $5.000, no "Sin asignar -$5.000".
+8. Con `processing` en curso (click en Confirmar mientras la petición está en vuelo), presiona Esc o haz clic fuera del diálogo → no se cierra ni cancela, igual que el botón Cancelar ya deshabilitado.
+9. Si no hay medios de pago activos (desactívalos todos desde Medios de pago), el diálogo de cobro muestra el aviso de "No hay medios de pago activos…" y **Confirmar** queda deshabilitado — no hay filas que llenar.
 
-- [ ] **Step 4: Commit**
+- [ ] **Step 6: Commit**
 
 ```bash
-git add resources/js/Components/PosPaymentDialog.jsx resources/js/Pages/Pos/Index.jsx resources/js/Components/StockWarningDialog.jsx
+git add resources/js/Components/PosPaymentDialog.jsx resources/js/Pages/Pos/Index.jsx resources/js/Components/StockWarningDialog.jsx resources/js/lib/format.js resources/js/Components/PosLineBuilder.jsx
 git commit -m "feat: collect the payment method before closing a sale"
 ```
 
@@ -3246,7 +3322,7 @@ export default function PerfumeCombobox({ perfumes, value, onChange }) {
 
 - [ ] **Step 5: Reescribe `PosLineBuilder.jsx`**
 
-Tres cambios. Los imports quedan: quita `formatMl` y `mlToOz`, agrega `formatMlShort` y `PerfumeCombobox`; `Input`, `Label`, `Select*` siguen usándose para el envase, las onzas y las gotas. Quita también `useMemo` si deja de usarse.
+Tres cambios. Los imports quedan: quita `formatMl` y `mlToOz`, agrega `formatMlShort` y `PerfumeCombobox`; `Input`, `Label`, `Select*` siguen usándose para el envase, las onzas y las gotas. Quita también `useMemo` si deja de usarse. `round2` se queda tal cual — lo agregó Task 9 para redondear el `total` de cada línea a 2 decimales en `add()`, y ninguno de los tres cambios de este Step lo toca.
 
 **a) Onzas arranca y vuelve a `0`.** Borra `chooseContainer` entero y usa `setContainerId` directo en el Select. Cambia el estado inicial y el reset:
 

@@ -75,3 +75,13 @@ const QTY = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 3 });
 export function formatQuantity(value, unitAbbr) {
     return `${QTY.format(Number(value ?? 0))}${unitAbbr ? ` ${unitAbbr}` : ''}`;
 }
+
+// Se acerca a round(x, 2) de PHP para redondear plata en el cliente (POS:
+// líneas del carrito, montos y recargos del diálogo de cobro). JS y PHP
+// redondean distinto justo en el borde binario exacto, así que en el peor
+// caso una previsualización puede diferir del servidor por un centavo — el
+// servidor siempre recalcula y es quien guarda la cifra autoritativa; esto
+// es solo una aproximación para mostrarle algo consistente al cajero.
+export function round2(n) {
+    return Math.round((Number(n) || 0) * 100) / 100;
+}
