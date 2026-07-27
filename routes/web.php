@@ -8,6 +8,7 @@ use App\Http\Controllers\InventoryAdjustmentController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\InventoryLogController;
 use App\Http\Controllers\InventoryRestockController;
+use App\Http\Controllers\PaymentMethodController;
 use App\Http\Controllers\PerfumeController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\ProfileController;
@@ -66,6 +67,11 @@ Route::middleware('auth')->group(function () {
     Route::resource('categorias', CategoryController::class)
         ->parameters(['categorias' => 'category'])
         ->names('categories')
+        ->except(['show']);
+
+    Route::resource('medios-de-pago', PaymentMethodController::class)
+        ->parameters(['medios-de-pago' => 'paymentMethod'])
+        ->names('payment-methods')
         ->except(['show']);
 
     Route::resource('insumos', SupplyController::class)

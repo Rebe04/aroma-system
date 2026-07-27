@@ -3,6 +3,7 @@ import {
     Boxes,
     ClipboardList,
     Contact,
+    CreditCard,
     LayoutDashboard,
     Layers,
     PackagePlus,
@@ -98,7 +99,7 @@ export default function AppSidebar() {
                     </SidebarGroup>
                 )}
 
-                {(can.viewUsers || can.viewBranches || can.viewSettings) && (
+                {(can.viewUsers || can.viewBranches || can.managePaymentMethods || can.viewSettings) && (
                     <SidebarGroup>
                         <SidebarGroupLabel>Administración</SidebarGroupLabel>
                         <SidebarMenu>
@@ -107,6 +108,9 @@ export default function AppSidebar() {
                             )}
                             {can.viewBranches && (
                                 <NavLink href={route('branches.index')} icon={Store} label="Sucursales" active={isActive('/sucursales')} />
+                            )}
+                            {can.managePaymentMethods && (
+                                <NavLink href={route('payment-methods.index')} icon={CreditCard} label="Medios de pago" active={isActive('/medios-de-pago')} />
                             )}
                             {can.viewSettings && (
                                 <NavLink href={route('settings.edit')} icon={Settings} label="Ajustes" active={isActive('/ajustes')} />

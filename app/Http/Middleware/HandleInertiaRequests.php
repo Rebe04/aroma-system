@@ -7,6 +7,7 @@ use App\Models\Category;
 use App\Models\Expense;
 use App\Models\InventoryItem;
 use App\Models\InventoryLog;
+use App\Models\PaymentMethod;
 use App\Models\Perfume;
 use App\Models\Setting;
 use App\Models\Shift;
@@ -65,6 +66,7 @@ class HandleInertiaRequests extends Middleware
                         'viewInventoryLogs' => $user->can('viewAny', InventoryLog::class),
                         'viewExpenses' => $user->can('viewAny', Expense::class),
                         'manageCategories' => $user->can('viewAny', Category::class),
+                        'managePaymentMethods' => $user->can('viewAny', PaymentMethod::class),
                         'manageSupplies' => $user->can('viewAny', Supply::class),
                         'viewSettings' => $user->can('viewAny', Setting::class),
                         'operatePos' => $user->can('open', Shift::class),
