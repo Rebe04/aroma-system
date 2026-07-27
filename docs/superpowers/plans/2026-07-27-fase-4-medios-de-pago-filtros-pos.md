@@ -3437,6 +3437,8 @@ La vista ya filtra por sucursal y perfume; gana fecha y usuario. La barra de fil
 
 > **Sin `$request->validate()` ni `usePage().props.errors`.** Un GET Inertia nunca actualiza `session('_previous.url')` (Inertia manda `X-Requested-With` en cada visita, y `StartSession::storeCurrentUrl` se salta esa actualizacion cuando `ajax()` es true), asi que el redirect que dispara una `ValidationException` cae en la ultima carga de pagina completa, no en la URL con filtros que el usuario tenia armada — un solo campo invalido borra branch/perfume/usuario/fechas de un plumazo. Por eso el controlador valida con `Validator::make()` explicito y nunca lanza: en un fallo, renderiza la misma pagina, aplica solo los campos que si validaron, y manda los errores en una prop propia (`filterErrors`) en vez de depender de la sesion.
 
+> **Cada filtro necesita su propia fila distractora, aislada en esa unica dimension.** Un test que cambia varios filtros a la vez (branch, perfume, usuario, fecha) contra una sola fila que difiere en todos esos campos simultaneamente no prueba nada por separado: borrar cualquiera de esos `when()` del controlador, dejando los demas, la sigue excluyendo igual — el test sigue en verde. Compruébalo: comenta un `when()` a la vez, corre el archivo, confirma que falla exactamente el test que dice cubrir ese filtro, deshaz el cambio. Esto aplica tambien a `from`/`to`: una fila fuera de un rango `from`+`to` combinado puede quedar excluida por el limite equivocado sin que el test lo note (verificado en la revisión de Task 12 — comentar `from` solo en `SupplyInventoryLogController` dejaba el test combinado en verde). La prueba de huso horario de abajo ya aisla `from` (su segunda petición solo puede fallar por el límite inferior); agrega una prueba nueva para `to` con el mismo patrón, y una prueba por cada uno de `branch`/`perfume`/`user` con una fila que comparta todo lo demas con el target.
+
 - [ ] **Step 1: Escribe la prueba que falla**
 
 Agrega a `tests/Feature/InventoryLogTest.php`. La primera prueba es la que fija la decisión del huso horario — es la razón de ser de `BusinessDay`.
@@ -3456,6 +3458,26 @@ it('finds a movement made at 8pm Bogota under that day, not the next', function 
         ->assertInertia(fn ($page) => $page->count('logs.data', 0));
 });
 
+it('filters movements up to a "to" date, excluding a later one', function () {
+    // El test de arriba prueba "from" (la segunda peticion solo puede fallar
+    // por el limite inferior), pero ninguna prueba aislaba "to": una fila
+    // fechada despues del rango, con todo lo demas igual, es la unica forma
+    // de probar que ese limite superior hace algo por si solo.
+    $item = InventoryItem::factory()->create();
+    $target = InventoryLog::factory()->create(['inventory_item_id' => $item->id, 'user_id' => $this->superadmin->id]);
+    $target->forceFill(['created_at' => '2026-07-27 12:00:00'])->save();
+
+    // Mismo item, mismo usuario: solo la fecha (despues del limite "hasta") difiere.
+    $later = InventoryLog::factory()->create(['inventory_item_id' => $item->id, 'user_id' => $this->superadmin->id]);
+    $later->forceFill(['created_at' => '2026-08-05 12:00:00'])->save();
+
+    $this->actingAs($this->superadmin)
+        ->get(route('inventory-logs.index', ['to' => '2026-07-30']))
+        ->assertInertia(fn ($page) => $page
+            ->count('logs.data', 1)
+            ->where('logs.data.0.id', $target->id));
+});
+
 it('filters movements by user', function () {
     $mine = InventoryLog::factory()->create(['user_id' => $this->superadmin->id]);
     InventoryLog::factory()->create();
@@ -3465,6 +3487,42 @@ it('filters movements by user', function () {
         ->assertInertia(fn ($page) => $page
             ->count('logs.data', 1)
             ->where('logs.data.0.id', $mine->id));
+});
+
+it('filters movements by branch', function () {
+    $branchA = Branch::factory()->create();
+    $branchB = Branch::factory()->create();
+    $perfume = Perfume::factory()->create();
+    $itemA = InventoryItem::factory()->create(['branch_id' => $branchA->id, 'perfume_id' => $perfume->id]);
+    $itemB = InventoryItem::factory()->create(['branch_id' => $branchB->id, 'perfume_id' => $perfume->id]);
+
+    // Mismo perfume, mismo usuario: solo la sucursal difiere.
+    $target = InventoryLog::factory()->create(['inventory_item_id' => $itemA->id, 'user_id' => $this->superadmin->id]);
+    InventoryLog::factory()->create(['inventory_item_id' => $itemB->id, 'user_id' => $this->superadmin->id]);
+
+    $this->actingAs($this->superadmin)
+        ->get(route('inventory-logs.index', ['branch' => $branchA->id]))
+        ->assertInertia(fn ($page) => $page
+            ->count('logs.data', 1)
+            ->where('logs.data.0.id', $target->id));
+});
+
+it('filters movements by perfume', function () {
+    $branch = Branch::factory()->create();
+    $perfumeA = Perfume::factory()->create();
+    $perfumeB = Perfume::factory()->create();
+    $itemA = InventoryItem::factory()->create(['branch_id' => $branch->id, 'perfume_id' => $perfumeA->id]);
+    $itemB = InventoryItem::factory()->create(['branch_id' => $branch->id, 'perfume_id' => $perfumeB->id]);
+
+    // Misma sucursal, mismo usuario: solo el perfume difiere.
+    $target = InventoryLog::factory()->create(['inventory_item_id' => $itemA->id, 'user_id' => $this->superadmin->id]);
+    InventoryLog::factory()->create(['inventory_item_id' => $itemB->id, 'user_id' => $this->superadmin->id]);
+
+    $this->actingAs($this->superadmin)
+        ->get(route('inventory-logs.index', ['perfume' => $perfumeA->id]))
+        ->assertInertia(fn ($page) => $page
+            ->count('logs.data', 1)
+            ->where('logs.data.0.id', $target->id));
 });
 
 it('rejects a reversed date range instead of showing an unexplained empty list', function () {
@@ -3746,6 +3804,8 @@ Esta vista no tiene hoy **ningún** filtro. Gana los cuatro, reutilizando el com
 
 > **Igual que Task 11: sin `$request->validate()` ni `usePage().props.errors`.** Mismo motivo — ver la nota de Task 11 (el redirect de una `ValidationException` en un GET Inertia no vuelve a la URL con filtros, sino a la ultima carga de pagina completa, porque Inertia manda `X-Requested-With` y `StartSession::storeCurrentUrl` se salta la actualizacion de `_previous.url` en peticiones `ajax()`). Usa `Validator::make()` explicito sin lanzar, aplica solo los campos que validaron, y manda una prop `filterErrors` propia (`Inertia::always(...)`, no depende de la sesion). `LogFilters` ya lee `errors` como prop generica — aqui solo hace falta pasarle `errors={filterErrors}`.
 
+> **Cada filtro necesita su propia fila distractora, aislada en esa unica dimension** — ver la nota de Task 11. El test combinado de abajo no aisla nada por si solo: su fila distractora difiere del target en sucursal, insumo Y usuario a la vez, asi que borrar cualquiera de esos tres `when()` del controlador (dejando los otros dos) la seguiria excluyendo igual. Y aunque esa fila si aisla la fecha frente a branch/supply/user, un `from`+`to` combinado en la misma peticion puede dejar sin probar uno de los dos limites si el otro ya excluye la misma fila por su cuenta — pasa exactamente eso aqui: la fila del 30/07 queda fuera del rango por "to" sola, asi que comentar solo el `when()` de "from" no hace fallar el test combinado. Agrega, ademas del combinado, un test por cada filtro (`branch`, `supply`, `user`, `from`, `to`) con una fila que comparta todo lo demas con el target.
+
 - [ ] **Step 1: Escribe la prueba que falla**
 
 `tests/Feature/SupplyInventoryLogFilterTest.php`:
@@ -3761,7 +3821,15 @@ use App\Models\User;
 
 function supplyLog(Branch $branch, Supply $supply, User $user, string $createdAt): SupplyInventoryLog
 {
-    $item = SupplyInventoryItem::factory()->create(['branch_id' => $branch->id, 'supply_id' => $supply->id, 'quantity' => 10]);
+    // firstOrCreate, no factory()->create(): supply_inventory_items tiene
+    // unique(branch_id, supply_id) y varias pruebas de aqui abajo llaman a
+    // este helper dos veces con la misma pareja branch+supply a proposito
+    // (dos logs sobre el mismo item, por ejemplo con distinto usuario o
+    // fecha) — un create() sin condicionar chocaria con esa restriccion.
+    $item = SupplyInventoryItem::query()->firstOrCreate(
+        ['branch_id' => $branch->id, 'supply_id' => $supply->id],
+        ['quantity' => 10]
+    );
     $log = SupplyInventoryLog::create([
         'supply_inventory_item_id' => $item->id,
         'user_id' => $user->id,
@@ -3770,7 +3838,14 @@ function supplyLog(Branch $branch, Supply $supply, User $user, string $createdAt
         'note' => 'Prueba',
     ]);
 
-    return tap($log)->forceFill(['created_at' => $createdAt])->save();
+    // No se puede encadenar como tap($log)->forceFill([...])->save(): tap()
+    // sin callback devuelve un HigherOrderTapProxy cuyo __call ejecuta
+    // forceFill() pero retorna el $log original (no el proxy), asi que el
+    // ->save() que sigue es una llamada normal sobre el modelo y devuelve el
+    // bool de save(), no el log — rompe el tipo de retorno declarado.
+    $log->forceFill(['created_at' => $createdAt])->save();
+
+    return $log;
 }
 
 it('filters supply movements by branch, supply, user and date', function () {
@@ -3791,6 +3866,88 @@ it('filters supply movements by branch, supply, user and date', function () {
     ]))->assertInertia(fn ($page) => $page
         ->count('logs.data', 1)
         ->where('logs.data.0.id', $target->id));
+});
+
+// El test combinado de arriba no aisla nada por si solo (ver la nota de mas
+// arriba). Cada test de aqui abajo cambia una sola dimension a la vez para
+// que solo su propio filtro pueda explicar el resultado.
+
+it('filters supply movements by branch only', function () {
+    $user = User::factory()->superadmin()->create();
+    $supply = Supply::factory()->container(100, 0)->create();
+    $branchA = Branch::factory()->create();
+    $branchB = Branch::factory()->create();
+
+    // Mismo insumo, mismo usuario, misma fecha: solo la sucursal difiere.
+    $target = supplyLog($branchA, $supply, $user, '2026-07-27 12:00:00');
+    supplyLog($branchB, $supply, $user, '2026-07-27 12:00:00');
+
+    $this->actingAs($user)->get(route('supply-inventory-logs.index', ['branch' => $branchA->id]))
+        ->assertInertia(fn ($page) => $page
+            ->count('logs.data', 1)
+            ->where('logs.data.0.id', $target->id));
+});
+
+it('filters supply movements by supply only', function () {
+    $user = User::factory()->superadmin()->create();
+    $branch = Branch::factory()->create();
+    $supplyA = Supply::factory()->container(100, 0)->create();
+    $supplyB = Supply::factory()->alcohol()->create();
+
+    // Misma sucursal, mismo usuario, misma fecha: solo el insumo difiere.
+    $target = supplyLog($branch, $supplyA, $user, '2026-07-27 12:00:00');
+    supplyLog($branch, $supplyB, $user, '2026-07-27 12:00:00');
+
+    $this->actingAs($user)->get(route('supply-inventory-logs.index', ['supply' => $supplyA->id]))
+        ->assertInertia(fn ($page) => $page
+            ->count('logs.data', 1)
+            ->where('logs.data.0.id', $target->id));
+});
+
+it('filters supply movements by user only', function () {
+    $branch = Branch::factory()->create();
+    $supply = Supply::factory()->container(100, 0)->create();
+    $userA = User::factory()->superadmin()->create();
+    $userB = User::factory()->create();
+
+    // Misma sucursal, mismo insumo, misma fecha: solo el usuario difiere.
+    $target = supplyLog($branch, $supply, $userA, '2026-07-27 12:00:00');
+    supplyLog($branch, $supply, $userB, '2026-07-27 12:00:00');
+
+    $this->actingAs($userA)->get(route('supply-inventory-logs.index', ['user' => $userA->id]))
+        ->assertInertia(fn ($page) => $page
+            ->count('logs.data', 1)
+            ->where('logs.data.0.id', $target->id));
+});
+
+it('filters supply movements by "from" only', function () {
+    $branch = Branch::factory()->create();
+    $supply = Supply::factory()->container(100, 0)->create();
+    $user = User::factory()->superadmin()->create();
+
+    // Mismo branch/insumo/usuario: solo la fecha (antes del limite "desde") difiere.
+    $target = supplyLog($branch, $supply, $user, '2026-07-27 12:00:00');
+    supplyLog($branch, $supply, $user, '2026-07-01 12:00:00');
+
+    $this->actingAs($user)->get(route('supply-inventory-logs.index', ['from' => '2026-07-20']))
+        ->assertInertia(fn ($page) => $page
+            ->count('logs.data', 1)
+            ->where('logs.data.0.id', $target->id));
+});
+
+it('filters supply movements by "to" only', function () {
+    $branch = Branch::factory()->create();
+    $supply = Supply::factory()->container(100, 0)->create();
+    $user = User::factory()->superadmin()->create();
+
+    // Mismo branch/insumo/usuario: solo la fecha (despues del limite "hasta") difiere.
+    $target = supplyLog($branch, $supply, $user, '2026-07-27 12:00:00');
+    supplyLog($branch, $supply, $user, '2026-08-05 12:00:00');
+
+    $this->actingAs($user)->get(route('supply-inventory-logs.index', ['to' => '2026-07-30']))
+        ->assertInertia(fn ($page) => $page
+            ->count('logs.data', 1)
+            ->where('logs.data.0.id', $target->id));
 });
 
 it('rejects a reversed date range', function () {

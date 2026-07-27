@@ -84,6 +84,26 @@ it('finds a movement made at 8pm Bogota under that day, not the next', function 
         ->assertInertia(fn ($page) => $page->count('logs.data', 0));
 });
 
+it('filters movements up to a "to" date, excluding a later one', function () {
+    // El test de arriba prueba "from" (la segunda peticion solo puede fallar
+    // por el limite inferior), pero ninguna prueba aislaba "to": una fila
+    // fechada despues del rango, con todo lo demas igual, es la unica forma
+    // de probar que ese limite superior hace algo por si solo.
+    $item = InventoryItem::factory()->create();
+    $target = InventoryLog::factory()->create(['inventory_item_id' => $item->id, 'user_id' => $this->superadmin->id]);
+    $target->forceFill(['created_at' => '2026-07-27 12:00:00'])->save();
+
+    // Mismo item, mismo usuario: solo la fecha (despues del limite "hasta") difiere.
+    $later = InventoryLog::factory()->create(['inventory_item_id' => $item->id, 'user_id' => $this->superadmin->id]);
+    $later->forceFill(['created_at' => '2026-08-05 12:00:00'])->save();
+
+    $this->actingAs($this->superadmin)
+        ->get(route('inventory-logs.index', ['to' => '2026-07-30']))
+        ->assertInertia(fn ($page) => $page
+            ->count('logs.data', 1)
+            ->where('logs.data.0.id', $target->id));
+});
+
 it('filters movements by user', function () {
     $mine = InventoryLog::factory()->create(['user_id' => $this->superadmin->id]);
     InventoryLog::factory()->create();
@@ -93,6 +113,42 @@ it('filters movements by user', function () {
         ->assertInertia(fn ($page) => $page
             ->count('logs.data', 1)
             ->where('logs.data.0.id', $mine->id));
+});
+
+it('filters movements by branch', function () {
+    $branchA = Branch::factory()->create();
+    $branchB = Branch::factory()->create();
+    $perfume = Perfume::factory()->create();
+    $itemA = InventoryItem::factory()->create(['branch_id' => $branchA->id, 'perfume_id' => $perfume->id]);
+    $itemB = InventoryItem::factory()->create(['branch_id' => $branchB->id, 'perfume_id' => $perfume->id]);
+
+    // Mismo perfume, mismo usuario: solo la sucursal difiere.
+    $target = InventoryLog::factory()->create(['inventory_item_id' => $itemA->id, 'user_id' => $this->superadmin->id]);
+    InventoryLog::factory()->create(['inventory_item_id' => $itemB->id, 'user_id' => $this->superadmin->id]);
+
+    $this->actingAs($this->superadmin)
+        ->get(route('inventory-logs.index', ['branch' => $branchA->id]))
+        ->assertInertia(fn ($page) => $page
+            ->count('logs.data', 1)
+            ->where('logs.data.0.id', $target->id));
+});
+
+it('filters movements by perfume', function () {
+    $branch = Branch::factory()->create();
+    $perfumeA = Perfume::factory()->create();
+    $perfumeB = Perfume::factory()->create();
+    $itemA = InventoryItem::factory()->create(['branch_id' => $branch->id, 'perfume_id' => $perfumeA->id]);
+    $itemB = InventoryItem::factory()->create(['branch_id' => $branch->id, 'perfume_id' => $perfumeB->id]);
+
+    // Misma sucursal, mismo usuario: solo el perfume difiere.
+    $target = InventoryLog::factory()->create(['inventory_item_id' => $itemA->id, 'user_id' => $this->superadmin->id]);
+    InventoryLog::factory()->create(['inventory_item_id' => $itemB->id, 'user_id' => $this->superadmin->id]);
+
+    $this->actingAs($this->superadmin)
+        ->get(route('inventory-logs.index', ['perfume' => $perfumeA->id]))
+        ->assertInertia(fn ($page) => $page
+            ->count('logs.data', 1)
+            ->where('logs.data.0.id', $target->id));
 });
 
 it('rejects a reversed date range instead of showing an unexplained empty list', function () {
