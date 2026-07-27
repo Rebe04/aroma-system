@@ -1,7 +1,9 @@
 <?php
 
 use App\Actions\RegisterSale;
+use App\Models\Category;
 use App\Models\PaymentMethod;
+use App\Models\Perfume;
 use App\Models\Sale;
 use App\Models\Setting;
 use Illuminate\Validation\ValidationException;
@@ -117,4 +119,36 @@ it('does not restate an old sale when the surcharge rate changes afterwards', fu
     expect((float) $sale->total)->toBe(41.20)
         ->and((float) $sale->payments[0]->surcharge_value)->toBe(3.00)
         ->and((float) $sale->payments[0]->surcharge_amount)->toBe(1.20);
+});
+
+it('rejects a payment referencing a payment method that does not exist', function () {
+    // Solo alcanzable desde un llamador directo (DemoSeeder, pruebas):
+    // StoreSaleRequest ya exige que el medio exista y este activo antes de
+    // llegar aqui. Sin el guardia en resolvePayments(), un id que no
+    // resuelve a nada produce un error fatal en vez de este
+    // ValidationException limpio.
+    $f = saleFixture();
+
+    expect(fn () => app(RegisterSale::class)->handle($f['user'], fortyPesoLine($f), [
+        ['payment_method_id' => 999999, 'amount' => 40],
+    ]))->toThrow(ValidationException::class);
+
+    expect(Sale::count())->toBe(0);
+});
+
+it('rejects an empty payments array even when the subtotal is zero', function () {
+    // Un contenedor gratis y una categoria a $0/oz dan un subtotal de 0, lo
+    // que vaciaria el chequeo de suma (0 == 0) si no hubiera un rechazo
+    // explicito para el arreglo vacio. El argumento obligatorio de handle()
+    // existe justamente para impedir una venta sin pagos; un arreglo vacio
+    // es el mismo silencio con otra forma.
+    $f = saleFixture();
+    $category = Category::create(['name' => 'Gratis', 'price_per_oz' => 0]);
+    $perfume = Perfume::factory()->create(['category_id' => $category->id]);
+    $line = [['container_id' => $f['free']->id, 'perfume_id' => $perfume->id, 'ounces' => 1, 'pheromone_drops' => 0]];
+
+    expect(fn () => app(RegisterSale::class)->handle($f['user'], $line, []))
+        ->toThrow(ValidationException::class);
+
+    expect(Sale::count())->toBe(0);
 });

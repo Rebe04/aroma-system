@@ -32,8 +32,10 @@ class RegisterSale
      * @param  array<int, array{payment_method_id:int, amount:float, reference?:?string}>  $payments
      * @return array{sale: Sale, shortages: array<int, string>}
      *
-     * @throws ValidationException si los pagos no suman el subtotal o falta un
-     *                             numero de recibo obligatorio.
+     * @throws ValidationException if the payments do not add up to the
+     *                             subtotal, a required reference is
+     *                             missing, an unknown payment method
+     *                             slips through, or no payment is given.
      */
     public function handle(User $actor, array $lines, array $payments, OunceSource $source = OunceSource::Manual): array
     {
@@ -208,6 +210,16 @@ class RegisterSale
      */
     private function resolvePayments(array $payments, float $subtotal): array
     {
+        // Un llamado directo (DemoSeeder, pruebas) no pasa por
+        // StoreSaleRequest::payments.required — sin este guardia, un arreglo
+        // vacio deja pasar en silencio la venta sin pagos que el argumento
+        // obligatorio de handle() existe justamente para impedir.
+        if ($payments === []) {
+            throw ValidationException::withMessages([
+                'payments' => 'Elige al menos un medio de pago.',
+            ]);
+        }
+
         $methods = PaymentMethod::query()
             ->whereIn('id', array_unique(array_map(fn (array $p): int => (int) $p['payment_method_id'], $payments)))
             ->get()->keyBy('id');
@@ -217,7 +229,19 @@ class RegisterSale
         $data = [];
 
         foreach ($payments as $payment) {
-            $method = $methods[(int) $payment['payment_method_id']];
+            $method = $methods->get((int) $payment['payment_method_id']);
+
+            // Alcanzable solo desde un llamado directo: StoreSaleRequest ya
+            // exige que el medio exista y este activo. Sin este guardia, un
+            // id inexistente (p. ej. tras renombrar un medio en DemoSeeder o
+            // una prueba) devuelve null aqui y $method->surchargeOn() falla
+            // con un error fatal en vez de este ValidationException limpio.
+            if ($method === null) {
+                throw ValidationException::withMessages([
+                    'payments' => 'El medio de pago seleccionado no está disponible.',
+                ]);
+            }
+
             $amount = round((float) $payment['amount'], 2);
             $reference = trim((string) ($payment['reference'] ?? ''));
 

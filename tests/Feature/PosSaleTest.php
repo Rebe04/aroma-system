@@ -197,6 +197,7 @@ it('rejects a line referencing an unknown perfume', function () {
 
     $this->actingAs($user)->post(route('sales.store'), [
         'items' => [['container_id' => $container->id, 'perfume_id' => 999999, 'ounces' => 2, 'pheromone_drops' => 0]],
+        'payments' => [['payment_method_id' => 1, 'amount' => 1]],
     ])->assertSessionHasErrors(['items.0.perfume_id' => 'El perfume seleccionado no está disponible.']);
     expect(Sale::count())->toBe(0);
 });
