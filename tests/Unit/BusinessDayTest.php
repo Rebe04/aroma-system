@@ -1,6 +1,9 @@
 <?php
 
 use App\Support\BusinessDay;
+use Tests\TestCase;
+
+uses(TestCase::class);
 
 it('converts a Bogota day into the UTC instants that bound it', function () {
     [$from, $to] = BusinessDay::range('2026-07-27', '2026-07-27');
