@@ -77,12 +77,21 @@ export function formatQuantity(value, unitAbbr) {
     return `${QTY.format(Number(value ?? 0))}${unitAbbr ? ` ${unitAbbr}` : ''}`;
 }
 
-// Se acerca a round(x, 2) de PHP para redondear plata en el cliente (POS:
-// líneas del carrito, montos y recargos del diálogo de cobro). JS y PHP
-// redondean distinto justo en el borde binario exacto, así que en el peor
-// caso una previsualización puede diferir del servidor por un centavo — el
-// servidor siempre recalcula y es quien guarda la cifra autoritativa; esto
-// es solo una aproximación para mostrarle algo consistente al cajero.
+// Redondea a 2 decimales igual que round(x, 2) de PHP, incluso justo en un
+// borde de medio centavo (p. ej. 0.15 oz x $33,70 = 5.055). x*100 en punto
+// flotante puede caer un pelo por debajo del entero.5 exacto (505.5 se
+// almacena como 505.49999999999994), y Math.round de eso da 505 en vez de
+// 506 — un centavo menos que PHP, que sí corrige ese ruido antes de
+// redondear. toPrecision(15) recorta ese ruido de los últimos bits (un
+// double da ~15-17 dígitos significativos fiables) para recuperar el 505.5
+// exacto antes de redondear. El signo se maneja aparte porque Math.round
+// redondea los .5 hacia +Infinito, no lejos de cero como PHP: sin eso,
+// round2(-5.055) daría -5.05 en vez de -5.06. Con todo esto el servidor
+// sigue siendo quien recalcula y guarda la cifra autoritativa; esto es la
+// aproximación que le muestra al cajero antes de esa validación final.
 export function round2(n) {
-    return Math.round((Number(n) || 0) * 100) / 100;
+    const x = Number(n) || 0;
+    const sign = x < 0 ? -1 : 1;
+    const scaled = Number((Math.abs(x) * 100).toPrecision(15));
+    return (sign * Math.round(scaled)) / 100;
 }

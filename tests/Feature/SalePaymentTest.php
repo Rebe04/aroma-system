@@ -80,6 +80,22 @@ it('rejects the whole sale, leaving no trace, when the payments do not add up to
     expect((float) $f['perfumeD']->inventoryItems()->first()->quantity_oz)->toBe($before);
 });
 
+it('includes the server-computed subtotal in the payments mismatch message', function () {
+    // Sin la cifra en el mensaje, un desajuste de un centavo (p. ej. por un
+    // redondeo de medio centavo que el cliente resolvio distinto que el
+    // servidor) deja al cajero sin forma de saber que monto exacto espera
+    // el servidor.
+    $f = saleFixture();
+
+    try {
+        app(RegisterSale::class)->handle($f['user'], fortyPesoLine($f), cashPayment(39));
+        $this->fail('Se esperaba una ValidationException por el desajuste de pagos.');
+    } catch (ValidationException $e) {
+        expect($e->errors()['payments'][0])
+            ->toBe('El total de los pagos no coincide con el de la venta ($40.00). Vuelve a abrir el cobro.');
+    }
+});
+
 it('rejects a payment missing a reference the method requires', function () {
     $f = saleFixture();
     $card = PaymentMethod::factory()->withReference()->create(['name' => 'Datáfono Davivienda']);

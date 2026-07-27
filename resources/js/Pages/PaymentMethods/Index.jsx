@@ -88,19 +88,26 @@ export default function Index({ methods, can }) {
                 )}
             </Card>
 
-            {confirming && (
+            {confirming && (confirming.payments_count > 0 ? (
+                <ConfirmDialog
+                    open
+                    onOpenChange={() => setConfirming(null)}
+                    title="No se puede eliminar"
+                    description={`"${confirming.name}" ya tiene ${confirming.payments_count} pagos registrados y no se puede eliminar. Desactívalo para dejar de usarlo.`}
+                    confirmLabel="Entendido"
+                    onConfirm={() => setConfirming(null)}
+                />
+            ) : (
                 <ConfirmDialog
                     open
                     onOpenChange={() => setConfirming(null)}
                     title="¿Eliminar medio de pago?"
-                    description={confirming.payments_count > 0
-                        ? `"${confirming.name}" ya tiene ${confirming.payments_count} pagos registrados y no se puede eliminar. Desactívalo para dejar de usarlo.`
-                        : `Se borra "${confirming.name}" del registro.`}
+                    description={`Se borra "${confirming.name}" del registro.`}
                     confirmLabel="Eliminar"
                     variant="danger"
                     onConfirm={del}
                 />
-            )}
+            ))}
         </AppLayout>
     );
 }

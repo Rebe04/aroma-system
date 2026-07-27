@@ -18,7 +18,11 @@ export default function PosLineBuilder({ containers, perfumes, pheromonePricePer
 
     const oz = Number(ounces) || 0;
     const nDrops = Number(drops) || 0;
-    const lineTotal = perfume ? oz * Number(perfume.price_per_oz ?? 0) + Number(container?.price ?? 0) + nDrops * Number(pheromonePricePerDrop) : 0;
+    // Redondeado igual que el total que se guarda al agregar (ver el
+    // comentario en add()): si esta previsualizacion se queda en crudo, el
+    // cajero puede leer un numero antes de agregar que no coincide con el
+    // que termina en el carrito.
+    const lineTotal = perfume ? round2(oz * Number(perfume.price_per_oz ?? 0) + Number(container?.price ?? 0) + nDrops * Number(pheromonePricePerDrop)) : 0;
     const canAdd = container && perfume && oz > 0;
 
     const add = () => {

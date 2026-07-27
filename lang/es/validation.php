@@ -220,6 +220,11 @@ return [
         'items.*.perfume_id' => 'extracto',
         'items.*.ounces' => 'onzas',
         'items.*.pheromone_drops' => 'gotas de feromona',
+        'sort_order' => 'orden',
+        'payments' => 'medios de pago',
+        'payments.*.payment_method_id' => 'medio de pago',
+        'payments.*.amount' => 'monto',
+        'payments.*.reference' => 'número de recibo',
     ],
 
 ];

@@ -91,7 +91,7 @@ class ShiftController extends Controller
                 'sales' => $shift->sales->map(fn ($sale) => [
                     'id' => $sale->id,
                     'uuid' => $sale->uuid,
-                    'total' => $sale->total,
+                    'total' => (float) $sale->total,
                     'surcharge_total' => (float) $sale->surcharge_total,
                     'payments' => $sale->payments->map(fn ($p): array => [
                         'method' => $p->paymentMethod?->name ?? 'Medio eliminado',
@@ -103,9 +103,9 @@ class ShiftController extends Controller
                     'items' => $sale->items->map(fn ($i) => [
                         'perfume' => $i->perfume?->name ?? '—',
                         'container' => $i->container?->name ?? '—',
-                        'ounces' => $i->ounces,
+                        'ounces' => (float) $i->ounces,
                         'pheromone_drops' => $i->pheromone_drops,
-                        'line_total' => $i->line_total,
+                        'line_total' => (float) $i->line_total,
                     ]),
                 ]),
             ],

@@ -275,8 +275,15 @@ class RegisterSale
         // numeros dejan de coincidir, y un pago mal registrado que nadie nota
         // hasta el arqueo es peor que un error visible.
         if (abs($paid - $subtotal) >= 0.005) {
+            // Un desajuste de un centavo entre el subtotal del cliente y el
+            // del servidor (p. ej. un round(x, 2) que cae distinto justo en
+            // un borde de medio centavo) deja al cajero con un monto
+            // precargado que el servidor nunca va a aceptar. Sin la cifra
+            // exacta aqui no tiene como corregirlo a mano.
+            $subtotalFormatted = number_format($subtotal, 2, '.', '');
+
             throw ValidationException::withMessages([
-                'payments' => 'El total de los pagos no coincide con el de la venta. Vuelve a abrir el cobro.',
+                'payments' => "El total de los pagos no coincide con el de la venta (\${$subtotalFormatted}). Vuelve a abrir el cobro.",
             ]);
         }
 

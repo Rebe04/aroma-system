@@ -50,7 +50,11 @@ it('keeps the closed-shift figures as floats, not decimal-cast strings', functio
             ->whereType('shift.opening_float', 'double')
             ->whereType('shift.sales_total', 'double')
             ->whereType('shift.counted_amount', 'double')
-            ->whereType('shift.difference', 'double'));
+            ->whereType('shift.difference', 'double')
+            // CloseShift persiste sales_count al cerrar (a diferencia del
+            // turno abierto, que lo calcula en vivo); esto lo verifica sobre
+            // el valor ya guardado, no recalculado.
+            ->where('shift.sales_count', 1));
 });
 
 it('lets a vendedor see only their own shifts', function () {

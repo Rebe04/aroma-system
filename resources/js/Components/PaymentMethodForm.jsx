@@ -32,15 +32,15 @@ export default function PaymentMethodForm({ form, surchargeTypes, onSubmit, subm
     const { data, setData, processing, errors } = form;
 
     // "Genera recargo" no es un campo propio: se deriva del tipo. Un booleano
-    // aparte podria quedar en desacuerdo con el tipo guardado, y asi es
+    // aparte podría quedar en desacuerdo con el tipo guardado, y así es
     // imposible que pase.
     const hasSurcharge = Boolean(data.surcharge_type);
     const isPercent = data.surcharge_type === 'porcentual';
 
     const setCollectsReference = (checked) => {
-        // Apagar "pide recibo" tiene que apagar tambien "es obligatorio": si no,
+        // Apagar "pide recibo" tiene que apagar también "es obligatorio": si no,
         // queda marcada una exigencia sin control visible en pantalla, y el
-        // servidor la rechaza sin que el usuario sepa por que.
+        // servidor la rechaza sin que el usuario sepa por qué.
         setData((current) => ({
             ...current,
             collects_reference: checked,
@@ -81,7 +81,7 @@ export default function PaymentMethodForm({ form, surchargeTypes, onSubmit, subm
                     <div className="grid gap-4 sm:grid-cols-2">
                         <Field id="surcharge_type" label="Tipo de recargo" error={errors.surcharge_type}>
                             <Select value={data.surcharge_type} onValueChange={(v) => setData('surcharge_type', v)}>
-                                <SelectTrigger id="surcharge_type"><SelectValue /></SelectTrigger>
+                                <SelectTrigger id="surcharge_type" aria-invalid={Boolean(errors.surcharge_type)}><SelectValue /></SelectTrigger>
                                 <SelectContent>
                                     {surchargeTypes.map((t) => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
                                 </SelectContent>
