@@ -72,6 +72,11 @@ export function formatMl(ml) {
 
 const QTY = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 3 });
 
+/** Capacidad sin la conversion a onzas: en el POS solo agrega ruido. */
+export function formatMlShort(ml) {
+    return `${QTY.format(Number(ml ?? 0))} ml`;
+}
+
 export function formatQuantity(value, unitAbbr) {
     return `${QTY.format(Number(value ?? 0))}${unitAbbr ? ` ${unitAbbr}` : ''}`;
 }

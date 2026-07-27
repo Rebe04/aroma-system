@@ -1,33 +1,20 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/Components/ui/select';
-import { formatCurrency, formatMl, formatOunces, mlToOz, round2 } from '@/lib/format';
+import PerfumeCombobox from '@/Components/PerfumeCombobox';
+import { formatCurrency, formatMlShort, round2 } from '@/lib/format';
 
 export default function PosLineBuilder({ containers, perfumes, pheromonePricePerDrop, onAdd }) {
     const [containerId, setContainerId] = useState('');
     const [perfumeId, setPerfumeId] = useState('');
-    const [ounces, setOunces] = useState('');
+    const [ounces, setOunces] = useState('0');
     const [drops, setDrops] = useState('0');
-    const [search, setSearch] = useState('');
 
     const container = containers.find((c) => String(c.id) === containerId) ?? null;
     const perfume = perfumes.find((p) => String(p.id) === perfumeId) ?? null;
-
-    const filteredPerfumes = useMemo(
-        () => perfumes.filter((p) => p.name.toLowerCase().includes(search.trim().toLowerCase())),
-        [perfumes, search],
-    );
-
-    const chooseContainer = (value) => {
-        setContainerId(value);
-        const c = containers.find((x) => String(x.id) === value);
-        if (c && !ounces) {
-            setOunces(mlToOz(c.capacity_ml).toFixed(2));
-        }
-    };
 
     const oz = Number(ounces) || 0;
     const nDrops = Number(drops) || 0;
@@ -61,44 +48,40 @@ export default function PosLineBuilder({ containers, perfumes, pheromonePricePer
         const lineId = crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
         onAdd({ id: lineId, container, perfume, ounces: roundedOz, drops: wholeDrops, lineTotal: total });
         setPerfumeId('');
-        // Re-prefill from the still-selected container instead of clearing
-        // to '' — chooseContainer only re-runs on a Select value *change*, so
-        // without this the prefill only ever worked for the first line after
-        // picking a container (e.g. two different extracts in the same 100ml
-        // bottle would leave Onzas empty and Agregar disabled on the second).
-        setOunces(container ? mlToOz(container.capacity_ml).toFixed(2) : '');
-        setDrops('0'); setSearch('');
+        setOunces('0');
+        setDrops('0');
     };
 
     return (
         <div className="space-y-4">
             <div className="space-y-2">
                 <Label htmlFor="pos-container">Envase</Label>
-                <Select value={containerId} onValueChange={chooseContainer}>
+                <Select value={containerId} onValueChange={setContainerId}>
                     <SelectTrigger id="pos-container"><SelectValue placeholder="Elige un envase" /></SelectTrigger>
                     <SelectContent>
                         {containers.map((c) => (
                             <SelectItem key={c.id} value={String(c.id)}>
-                                {c.name} · {formatMl(c.capacity_ml)}{c.price > 0 ? ` · ${formatCurrency(c.price)}` : ''}{c.quantity <= 0 ? ' · sin stock' : ` · ${c.quantity} u`}
+                                <span className="flex items-center gap-2">
+                                    {c.quantity <= 0 && (
+                                        <>
+                                            <span className="size-2 shrink-0 rounded-full bg-danger" aria-hidden="true" />
+                                            <span className="sr-only">Sin stock:</span>
+                                        </>
+                                    )}
+                                    {c.name} · {formatMlShort(c.capacity_ml)}{c.price > 0 ? ` · ${formatCurrency(c.price)}` : ''}
+                                </span>
                             </SelectItem>
                         ))}
                     </SelectContent>
                 </Select>
+                {container && container.quantity <= 0 && (
+                    <p role="status" className="text-sm text-danger">Este envase no tiene stock en el sistema.</p>
+                )}
             </div>
 
             <div className="space-y-2">
-                <Label htmlFor="pos-search">Extracto</Label>
-                <Input id="pos-search" value={search} placeholder="Buscar extracto…" onChange={(e) => setSearch(e.target.value)} />
-                <Select value={perfumeId} onValueChange={setPerfumeId}>
-                    <SelectTrigger id="pos-perfume" aria-label="Extracto"><SelectValue placeholder="Elige un extracto" /></SelectTrigger>
-                    <SelectContent>
-                        {filteredPerfumes.map((p) => (
-                            <SelectItem key={p.id} value={String(p.id)}>
-                                {p.name} · {p.category ?? 'Sin categoría'} · {formatCurrency(p.price_per_oz)}/oz · {formatOunces(p.quantity_oz)}
-                            </SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
+                <Label htmlFor="pos-perfume">Extracto</Label>
+                <PerfumeCombobox perfumes={perfumes} value={perfumeId} onChange={setPerfumeId} />
             </div>
 
             <div className="grid grid-cols-2 gap-4">
