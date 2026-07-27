@@ -11,8 +11,11 @@ return new class extends Migration
         Schema::table('sales', function (Blueprint $table) {
             // default(0) porque la tabla ya tiene filas y la columna no admite
             // nulos: las ventas existentes quedan en cero y la migracion de
-            // respaldo (120400) les copia el total. RegisterSale siempre
-            // escribe subtotal explicitamente.
+            // respaldo (120400) les copia el total. Hasta que RegisterSale
+            // empiece a escribir subtotal explicitamente, una venta creada
+            // desde la app cae con subtotal = 0; el respaldo corre una sola
+            // vez y no corrige eso despues. Por eso este esquema no debe
+            // llegar a una base viva antes del cambio en RegisterSale.
             $table->decimal('subtotal', 12, 2)->default(0)->after('branch_id');
             $table->decimal('surcharge_total', 12, 2)->default(0)->after('subtotal');
         });

@@ -12,8 +12,8 @@ return new class extends Migration
         // Esta tabla no lleva deleted_at a proposito. Un soft delete junto al
         // indice unico de `name` haria imposible volver a crear un medio con
         // el nombre de uno borrado: la validacion pasaria y el insert chocaria
-        // contra una fila invisible. Como PaymentMethodController bloquea el
-        // borrado en cuanto el medio tiene pagos, un borrado fisico solo puede
+        // contra una fila invisible. La capa de aplicacion bloquea el borrado
+        // en cuanto el medio tiene pagos, asi que un borrado fisico solo puede
         // alcanzar una fila que nunca se uso, y ahi no hay historia que
         // preservar.
         Schema::create('payment_methods', function (Blueprint $table) {
