@@ -250,7 +250,7 @@ it('sends the active payment methods in POS order, with the surcharge the dialog
             ->where('catalog.paymentMethods.1.collects_reference', true)
             ->where('catalog.paymentMethods.1.reference_required', true)
             ->where('catalog.paymentMethods.1.surcharge_type', 'porcentual')
-            ->where('catalog.paymentMethods.1.surcharge_value', 3.0)
+            ->where('catalog.paymentMethods.1.surcharge_value', fn ($value) => (float) $value === 3.0)
             ->count('catalog.paymentMethods', 2));
 });
 
