@@ -3432,8 +3432,10 @@ La vista ya filtra por sucursal y perfume; gana fecha y usuario. La barra de fil
 
 **Interfaces:**
 - Consumes: `BusinessDay::range()` y `BusinessDay::today()` (Task 1).
-- Produces: `LogFilters({ routeName, only, filters, today, selects })`, donde `selects` es `[{ key, label, allLabel, options: [{id, name}] }]`.
-- Produces: props `filters.{branch,perfume,user,from,to}`, `users`, `today`.
+- Produces: `LogFilters({ routeName, only, filters, today, selects, errors })`, donde `selects` es `[{ key, label, allLabel, options: [{id, name}] }]` y `errors` es un objeto plano `{ from?, to? }` — el padre lo arma con su propia prop de errores, `LogFilters` no sabe su nombre.
+- Produces: props `filters.{branch,perfume,user,from,to}`, `users`, `today`, `filterErrors` (mismo shape que `errors` de arriba).
+
+> **Sin `$request->validate()` ni `usePage().props.errors`.** Un GET Inertia nunca actualiza `session('_previous.url')` (Inertia manda `X-Requested-With` en cada visita, y `StartSession::storeCurrentUrl` se salta esa actualizacion cuando `ajax()` es true), asi que el redirect que dispara una `ValidationException` cae en la ultima carga de pagina completa, no en la URL con filtros que el usuario tenia armada — un solo campo invalido borra branch/perfume/usuario/fechas de un plumazo. Por eso el controlador valida con `Validator::make()` explicito y nunca lanza: en un fallo, renderiza la misma pagina, aplica solo los campos que si validaron, y manda los errores en una prop propia (`filterErrors`) en vez de depender de la sesion.
 
 - [ ] **Step 1: Escribe la prueba que falla**
 
@@ -3468,7 +3470,26 @@ it('filters movements by user', function () {
 it('rejects a reversed date range instead of showing an unexplained empty list', function () {
     $this->actingAs($this->superadmin)
         ->get(route('inventory-logs.index', ['from' => '2026-07-28', 'to' => '2026-07-27']))
-        ->assertSessionHasErrors('to');
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('Inventory/Logs', false)
+            ->where('filterErrors.to', 'La fecha "Hasta" no puede ser anterior a "Desde".'));
+});
+
+it('keeps the other filters and the typed dates when the date range is reversed', function () {
+    // Sin redirect: branch y las fechas escritas sobreviven al fallo de "to",
+    // que es exactamente lo que el redirect de $request->validate() rompia.
+    $branch = Branch::factory()->create();
+
+    $this->actingAs($this->superadmin)
+        ->get(route('inventory-logs.index', ['branch' => $branch->id, 'from' => '2026-07-28', 'to' => '2026-07-27']))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('Inventory/Logs', false)
+            ->where('filters.branch', $branch->id)
+            ->where('filters.from', '2026-07-28')
+            ->where('filters.to', '2026-07-27')
+            ->where('filterErrors.to', 'La fecha "Hasta" no puede ser anterior a "Desde".'));
 });
 
 it('offers every active user in the filter, not only those with movements', function () {
@@ -3513,6 +3534,7 @@ use App\Models\Perfume;
 use App\Models\User;
 use App\Support\BusinessDay;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -3522,10 +3544,15 @@ class InventoryLogController extends Controller
     {
         $this->authorize('viewAny', InventoryLog::class);
 
-        // Se valida en vez de leerse con integer()/string() por el rango
-        // invertido: sin esto, "desde el 28 hasta el 27" devuelve una lista
-        // vacia sin decir por que.
-        $filters = $request->validate([
+        // Un Validator explicito, sin lanzar: $request->validate() redirige a
+        // url()->previous() en un fallo, pero Inertia manda
+        // X-Requested-With en cada visita, asi que StartSession::storeCurrentUrl
+        // nunca actualiza _previous.url en estas peticiones. El redirect caia
+        // entonces en la ultima carga de pagina completa, no en la URL con
+        // filtros que el usuario tenia armada, y los borraba todos por un
+        // solo campo invalido. Aqui no se redirige nunca: se renderiza la
+        // misma pagina, aplicando solo los campos que si validaron.
+        $validator = Validator::make($request->query(), [
             'branch' => ['nullable', 'integer'],
             'perfume' => ['nullable', 'integer'],
             'user' => ['nullable', 'integer'],
@@ -3537,10 +3564,17 @@ class InventoryLogController extends Controller
             'to.date_format' => 'Ingresa una fecha válida en "Hasta".',
         ]);
 
-        $branchId = (int) ($filters['branch'] ?? 0);
-        $perfumeId = (int) ($filters['perfume'] ?? 0);
-        $userId = (int) ($filters['user'] ?? 0);
-        [$from, $to] = BusinessDay::range($filters['from'] ?? null, $filters['to'] ?? null);
+        $fieldErrors = $validator->errors();
+
+        // Un campo invalido no debe tirar los demas: si "hasta" viene
+        // invertido, branch/perfume/user siguen aplicandose porque ya
+        // pasaron su propia regla.
+        $valid = fn (string $key): ?string => $fieldErrors->has($key) ? null : $request->query($key);
+
+        $branchId = (int) ($valid('branch') ?? 0);
+        $perfumeId = (int) ($valid('perfume') ?? 0);
+        $userId = (int) ($valid('user') ?? 0);
+        [$from, $to] = BusinessDay::range($valid('from'), $valid('to'));
 
         $logs = InventoryLog::query()
             ->with([
@@ -3550,10 +3584,10 @@ class InventoryLogController extends Controller
             ])
             ->when($branchId > 0, fn ($q) => $q->whereHas('inventoryItem', fn ($i) => $i->where('branch_id', $branchId)))
             ->when($perfumeId > 0, fn ($q) => $q->whereHas('inventoryItem', fn ($i) => $i->where('perfume_id', $perfumeId)))
-            ->when($userId > 0, fn ($q) => $q->where('user_id', $userId))
+            ->when($userId > 0, fn ($q) => $q->where('inventory_logs.user_id', $userId))
             ->when($from !== null, fn ($q) => $q->where('inventory_logs.created_at', '>=', $from))
             ->when($to !== null, fn ($q) => $q->where('inventory_logs.created_at', '<=', $to))
-            ->latest()
+            ->latest('inventory_logs.created_at')
             ->paginate(20)
             ->withQueryString()
             ->through(fn (InventoryLog $log) => [
@@ -3574,8 +3608,11 @@ class InventoryLogController extends Controller
                 'branch' => $branchId ?: null,
                 'perfume' => $perfumeId ?: null,
                 'user' => $userId ?: null,
-                'from' => $filters['from'] ?? null,
-                'to' => $filters['to'] ?? null,
+                // Lo que el usuario escribio, valido o no: si la peticion se
+                // rechaza solo por el rango invertido, los campos de fecha no
+                // vuelven a quedar en blanco.
+                'from' => $request->query('from') ?: null,
+                'to' => $request->query('to') ?: null,
             ],
             'branches' => Branch::orderBy('name')->get(['id', 'name']),
             'perfumes' => Perfume::orderBy('name')->get(['id', 'name']),
@@ -3584,6 +3621,13 @@ class InventoryLogController extends Controller
             // usuario no movio nada" de "este usuario no existe".
             'users' => User::query()->active()->orderBy('name')->get(['id', 'name']),
             'today' => BusinessDay::today(),
+            // Siempre presente aunque una recarga parcial de LogFilters no lo
+            // pida: no viene de la sesion (no hay redirect que la llene), asi
+            // que sin forzarlo aqui un `only` que no lo incluya lo dejaria
+            // afuera de la respuesta.
+            'filterErrors' => Inertia::always(
+                collect($fieldErrors->messages())->map(fn (array $messages) => $messages[0])->all()
+            ),
         ]);
     }
 }
@@ -3592,16 +3636,14 @@ class InventoryLogController extends Controller
 - [ ] **Step 4: Escribe `LogFilters.jsx`**
 
 ```jsx
-import { router, usePage } from '@inertiajs/react';
+import { router } from '@inertiajs/react';
 import { CalendarDays } from 'lucide-react';
 import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/Components/ui/select';
 
-export default function LogFilters({ routeName, only, filters, today, selects }) {
-    const { errors } = usePage().props;
-
+export default function LogFilters({ routeName, only, filters, today, selects, errors = {} }) {
     const navigate = (overrides) =>
         router.get(route(routeName), { ...filters, ...overrides, page: 1 }, { preserveState: true, preserveScroll: true, replace: true, only });
 
@@ -3621,12 +3663,14 @@ export default function LogFilters({ routeName, only, filters, today, selects })
 
             <div className="space-y-1">
                 <Label htmlFor="filter-from" className="text-xs text-muted-foreground">Desde</Label>
-                <Input id="filter-from" type="date" className="w-40" value={filters.from ?? ''} onChange={(e) => navigate({ from: e.target.value || null })} />
+                <Input id="filter-from" type="date" className="w-40" value={filters.from ?? ''} aria-invalid={Boolean(errors.from)} onChange={(e) => navigate({ from: e.target.value || null })} />
+                {errors.from && <p role="alert" className="text-sm text-danger">{errors.from}</p>}
             </div>
 
             <div className="space-y-1">
                 <Label htmlFor="filter-to" className="text-xs text-muted-foreground">Hasta</Label>
                 <Input id="filter-to" type="date" className="w-40" value={filters.to ?? ''} aria-invalid={Boolean(errors.to)} onChange={(e) => navigate({ to: e.target.value || null })} />
+                {errors.to && <p role="alert" className="text-sm text-danger">{errors.to}</p>}
             </div>
 
             {/* Un dia exacto se consigue poniendo la misma fecha en los dos
@@ -3634,16 +3678,16 @@ export default function LogFilters({ routeName, only, filters, today, selects })
             <Button type="button" variant="outline" onClick={() => navigate({ from: today, to: today })}>
                 <CalendarDays className="size-4" />Hoy
             </Button>
-
-            {(errors.from || errors.to) && <p role="alert" className="w-full text-sm text-danger">{errors.to ?? errors.from}</p>}
         </div>
     );
 }
 ```
 
+`errors` llega como prop porque no hay redirect que llene la `errors` compartida por sesion (`usePage().props.errors`) — el prop de la pagina (`filterErrors` en esta pantalla) es la unica fuente. Cada campo pinta su propio mensaje, igual que el resto de los formularios del proyecto (`AdjustStockDialog`, `PaymentMethodForm`, etc.): no un solo mensaje compartido que puede tapar el del otro campo si los dos fallan a la vez.
+
 - [ ] **Step 5: Usa `LogFilters` en `Inventory/Logs.jsx`**
 
-Reemplaza el `navigate`, el `val` y los dos `Select` sueltos por el componente. La firma pasa a `Logs({ logs, filters, branches, perfumes, users, today })`, y `router` deja de importarse:
+Reemplaza el `navigate`, el `val` y los dos `Select` sueltos por el componente. La firma pasa a `Logs({ logs, filters, branches, perfumes, users, today, filterErrors })`, y `router` deja de importarse:
 
 ```jsx
                 <CardContent className="p-6 pb-0">
@@ -3652,6 +3696,7 @@ Reemplaza el `navigate`, el `val` y los dos `Select` sueltos por el componente. 
                         only={['logs', 'filters']}
                         filters={filters}
                         today={today}
+                        errors={filterErrors}
                         selects={[
                             { key: 'branch', label: 'Filtrar por sucursal', allLabel: 'Todas las sucursales', options: branches },
                             { key: 'perfume', label: 'Filtrar por perfume', allLabel: 'Todos los perfumes', options: perfumes },
@@ -3697,7 +3742,9 @@ Esta vista no tiene hoy **ningún** filtro. Gana los cuatro, reutilizando el com
 
 **Interfaces:**
 - Consumes: `BusinessDay` (Task 1), `LogFilters` (Task 11).
-- Produces: props `filters.{branch,supply,user,from,to}`, `branches`, `supplies`, `users`, `today`.
+- Produces: props `filters.{branch,supply,user,from,to}`, `branches`, `supplies`, `users`, `today`, `filterErrors`.
+
+> **Igual que Task 11: sin `$request->validate()` ni `usePage().props.errors`.** Mismo motivo — ver la nota de Task 11 (el redirect de una `ValidationException` en un GET Inertia no vuelve a la URL con filtros, sino a la ultima carga de pagina completa, porque Inertia manda `X-Requested-With` y `StartSession::storeCurrentUrl` se salta la actualizacion de `_previous.url` en peticiones `ajax()`). Usa `Validator::make()` explicito sin lanzar, aplica solo los campos que validaron, y manda una prop `filterErrors` propia (`Inertia::always(...)`, no depende de la sesion). `LogFilters` ya lee `errors` como prop generica — aqui solo hace falta pasarle `errors={filterErrors}`.
 
 - [ ] **Step 1: Escribe la prueba que falla**
 
@@ -3749,7 +3796,27 @@ it('filters supply movements by branch, supply, user and date', function () {
 it('rejects a reversed date range', function () {
     $this->actingAs(User::factory()->superadmin()->create())
         ->get(route('supply-inventory-logs.index', ['from' => '2026-07-28', 'to' => '2026-07-27']))
-        ->assertSessionHasErrors('to');
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('SupplyInventory/Logs', false)
+            ->where('filterErrors.to', 'La fecha "Hasta" no puede ser anterior a "Desde".'));
+});
+
+it('keeps the other filters and the typed dates when the date range is reversed', function () {
+    // Sin redirect: branch y las fechas escritas sobreviven al fallo de "to".
+    // Una prueba que solo revise el mensaje de error no habria detectado que
+    // el redirect de $request->validate() los borraba a todos.
+    $branch = Branch::factory()->create();
+
+    $this->actingAs(User::factory()->superadmin()->create())
+        ->get(route('supply-inventory-logs.index', ['branch' => $branch->id, 'from' => '2026-07-28', 'to' => '2026-07-27']))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('SupplyInventory/Logs', false)
+            ->where('filters.branch', $branch->id)
+            ->where('filters.from', '2026-07-28')
+            ->where('filters.to', '2026-07-27')
+            ->where('filterErrors.to', 'La fecha "Hasta" no puede ser anterior a "Desde".'));
 });
 
 it('sends the filter options the screen needs', function () {
@@ -3782,6 +3849,7 @@ use App\Models\SupplyInventoryLog;
 use App\Models\User;
 use App\Support\BusinessDay;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -3791,7 +3859,9 @@ class SupplyInventoryLogController extends Controller
     {
         $this->authorize('viewAny', SupplyInventoryLog::class);
 
-        $filters = $request->validate([
+        // Ver la nota de permisos/validacion de Task 11: sin $request->validate(),
+        // que redirige y pierde los demas filtros en cualquier GET de Inertia.
+        $validator = Validator::make($request->query(), [
             'branch' => ['nullable', 'integer'],
             'supply' => ['nullable', 'integer'],
             'user' => ['nullable', 'integer'],
@@ -3803,19 +3873,23 @@ class SupplyInventoryLogController extends Controller
             'to.date_format' => 'Ingresa una fecha válida en "Hasta".',
         ]);
 
-        $branchId = (int) ($filters['branch'] ?? 0);
-        $supplyId = (int) ($filters['supply'] ?? 0);
-        $userId = (int) ($filters['user'] ?? 0);
-        [$from, $to] = BusinessDay::range($filters['from'] ?? null, $filters['to'] ?? null);
+        $fieldErrors = $validator->errors();
+
+        $valid = fn (string $key): ?string => $fieldErrors->has($key) ? null : $request->query($key);
+
+        $branchId = (int) ($valid('branch') ?? 0);
+        $supplyId = (int) ($valid('supply') ?? 0);
+        $userId = (int) ($valid('user') ?? 0);
+        [$from, $to] = BusinessDay::range($valid('from'), $valid('to'));
 
         $logs = SupplyInventoryLog::query()
             ->with(['user:id,name', 'item.branch:id,name', 'item.supply:id,name'])
             ->when($branchId > 0, fn ($q) => $q->whereHas('item', fn ($i) => $i->where('branch_id', $branchId)))
             ->when($supplyId > 0, fn ($q) => $q->whereHas('item', fn ($i) => $i->where('supply_id', $supplyId)))
-            ->when($userId > 0, fn ($q) => $q->where('user_id', $userId))
+            ->when($userId > 0, fn ($q) => $q->where('supply_inventory_logs.user_id', $userId))
             ->when($from !== null, fn ($q) => $q->where('supply_inventory_logs.created_at', '>=', $from))
             ->when($to !== null, fn ($q) => $q->where('supply_inventory_logs.created_at', '<=', $to))
-            ->latest()
+            ->latest('supply_inventory_logs.created_at')
             ->paginate(20)
             ->withQueryString()
             ->through(fn (SupplyInventoryLog $log) => [
@@ -3835,13 +3909,16 @@ class SupplyInventoryLogController extends Controller
                 'branch' => $branchId ?: null,
                 'supply' => $supplyId ?: null,
                 'user' => $userId ?: null,
-                'from' => $filters['from'] ?? null,
-                'to' => $filters['to'] ?? null,
+                'from' => $request->query('from') ?: null,
+                'to' => $request->query('to') ?: null,
             ],
             'branches' => Branch::orderBy('name')->get(['id', 'name']),
             'supplies' => Supply::orderBy('name')->get(['id', 'name']),
             'users' => User::query()->active()->orderBy('name')->get(['id', 'name']),
             'today' => BusinessDay::today(),
+            'filterErrors' => Inertia::always(
+                collect($fieldErrors->messages())->map(fn (array $messages) => $messages[0])->all()
+            ),
         ]);
     }
 }
@@ -3849,7 +3926,7 @@ class SupplyInventoryLogController extends Controller
 
 - [ ] **Step 4: Agrega la barra a `SupplyInventory/Logs.jsx`**
 
-Importa `LogFilters` y `CardContent` desde `@/Components/ui/card`, cambia la firma a `Logs({ logs, filters, branches, supplies, users, today })` e inserta la barra dentro del `Card`, antes del bloque condicional de la tabla:
+Importa `LogFilters` y `CardContent` desde `@/Components/ui/card`, cambia la firma a `Logs({ logs, filters, branches, supplies, users, today, filterErrors })` e inserta la barra dentro del `Card`, antes del bloque condicional de la tabla:
 
 ```jsx
                 <CardContent className="p-6 pb-0">
@@ -3858,6 +3935,7 @@ Importa `LogFilters` y `CardContent` desde `@/Components/ui/card`, cambia la fir
                         only={['logs', 'filters']}
                         filters={filters}
                         today={today}
+                        errors={filterErrors}
                         selects={[
                             { key: 'branch', label: 'Filtrar por sucursal', allLabel: 'Todas las sucursales', options: branches },
                             { key: 'supply', label: 'Filtrar por insumo', allLabel: 'Todos los insumos', options: supplies },

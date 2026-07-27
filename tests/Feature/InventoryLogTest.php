@@ -98,7 +98,29 @@ it('filters movements by user', function () {
 it('rejects a reversed date range instead of showing an unexplained empty list', function () {
     $this->actingAs($this->superadmin)
         ->get(route('inventory-logs.index', ['from' => '2026-07-28', 'to' => '2026-07-27']))
-        ->assertSessionHasErrors('to');
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('Inventory/Logs', false)
+            ->where('filterErrors.to', 'La fecha "Hasta" no puede ser anterior a "Desde".'));
+});
+
+it('keeps the other filters and the typed dates when the date range is reversed', function () {
+    // Antes, un $request->validate() fallido redirigia a la URL anterior:
+    // como Inertia manda X-Requested-With en cada visita, la sesion nunca
+    // actualiza _previous.url para estas peticiones, asi que el redirect
+    // caia en la ultima carga de pagina completa (sin filtros), borrando
+    // branch y las fechas escritas por un solo campo invertido.
+    $branch = Branch::factory()->create();
+
+    $this->actingAs($this->superadmin)
+        ->get(route('inventory-logs.index', ['branch' => $branch->id, 'from' => '2026-07-28', 'to' => '2026-07-27']))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('Inventory/Logs', false)
+            ->where('filters.branch', $branch->id)
+            ->where('filters.from', '2026-07-28')
+            ->where('filters.to', '2026-07-27')
+            ->where('filterErrors.to', 'La fecha "Hasta" no puede ser anterior a "Desde".'));
 });
 
 it('offers every active user in the filter, not only those with movements', function () {

@@ -8,6 +8,7 @@ use App\Models\Perfume;
 use App\Models\User;
 use App\Support\BusinessDay;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -17,10 +18,15 @@ class InventoryLogController extends Controller
     {
         $this->authorize('viewAny', InventoryLog::class);
 
-        // Se valida en vez de leerse con integer()/string() por el rango
-        // invertido: sin esto, "desde el 28 hasta el 27" devuelve una lista
-        // vacia sin decir por que.
-        $filters = $request->validate([
+        // Un Validator explicito, sin lanzar: $request->validate() redirige a
+        // url()->previous() en un fallo, pero Inertia manda
+        // X-Requested-With en cada visita, asi que StartSession::storeCurrentUrl
+        // nunca actualiza _previous.url en estas peticiones. El redirect caia
+        // entonces en la ultima carga de pagina completa, no en la URL con
+        // filtros que el usuario tenia armada, y los borraba todos por un
+        // solo campo invalido. Aqui no se redirige nunca: se renderiza la
+        // misma pagina, aplicando solo los campos que si validaron.
+        $validator = Validator::make($request->query(), [
             'branch' => ['nullable', 'integer'],
             'perfume' => ['nullable', 'integer'],
             'user' => ['nullable', 'integer'],
@@ -32,10 +38,17 @@ class InventoryLogController extends Controller
             'to.date_format' => 'Ingresa una fecha válida en "Hasta".',
         ]);
 
-        $branchId = (int) ($filters['branch'] ?? 0);
-        $perfumeId = (int) ($filters['perfume'] ?? 0);
-        $userId = (int) ($filters['user'] ?? 0);
-        [$from, $to] = BusinessDay::range($filters['from'] ?? null, $filters['to'] ?? null);
+        $fieldErrors = $validator->errors();
+
+        // Un campo invalido no debe tirar los demas: si "hasta" viene
+        // invertido, branch/perfume/user siguen aplicandose porque ya
+        // pasaron su propia regla.
+        $valid = fn (string $key): ?string => $fieldErrors->has($key) ? null : $request->query($key);
+
+        $branchId = (int) ($valid('branch') ?? 0);
+        $perfumeId = (int) ($valid('perfume') ?? 0);
+        $userId = (int) ($valid('user') ?? 0);
+        [$from, $to] = BusinessDay::range($valid('from'), $valid('to'));
 
         $logs = InventoryLog::query()
             ->with([
@@ -45,10 +58,10 @@ class InventoryLogController extends Controller
             ])
             ->when($branchId > 0, fn ($q) => $q->whereHas('inventoryItem', fn ($i) => $i->where('branch_id', $branchId)))
             ->when($perfumeId > 0, fn ($q) => $q->whereHas('inventoryItem', fn ($i) => $i->where('perfume_id', $perfumeId)))
-            ->when($userId > 0, fn ($q) => $q->where('user_id', $userId))
+            ->when($userId > 0, fn ($q) => $q->where('inventory_logs.user_id', $userId))
             ->when($from !== null, fn ($q) => $q->where('inventory_logs.created_at', '>=', $from))
             ->when($to !== null, fn ($q) => $q->where('inventory_logs.created_at', '<=', $to))
-            ->latest()
+            ->latest('inventory_logs.created_at')
             ->paginate(20)
             ->withQueryString()
             ->through(fn (InventoryLog $log) => [
@@ -69,8 +82,11 @@ class InventoryLogController extends Controller
                 'branch' => $branchId ?: null,
                 'perfume' => $perfumeId ?: null,
                 'user' => $userId ?: null,
-                'from' => $filters['from'] ?? null,
-                'to' => $filters['to'] ?? null,
+                // Lo que el usuario escribio, valido o no: si la peticion se
+                // rechaza solo por el rango invertido, los campos de fecha no
+                // vuelven a quedar en blanco.
+                'from' => $request->query('from') ?: null,
+                'to' => $request->query('to') ?: null,
             ],
             'branches' => Branch::orderBy('name')->get(['id', 'name']),
             'perfumes' => Perfume::orderBy('name')->get(['id', 'name']),
@@ -79,6 +95,13 @@ class InventoryLogController extends Controller
             // usuario no movio nada" de "este usuario no existe".
             'users' => User::query()->active()->orderBy('name')->get(['id', 'name']),
             'today' => BusinessDay::today(),
+            // Siempre presente aunque una recarga parcial de LogFilters no lo
+            // pida: no viene de la sesion (no hay redirect que la llene), asi
+            // que sin forzarlo aqui un `only` que no lo incluya lo dejaria
+            // afuera de la respuesta.
+            'filterErrors' => Inertia::always(
+                collect($fieldErrors->messages())->map(fn (array $messages) => $messages[0])->all()
+            ),
         ]);
     }
 }

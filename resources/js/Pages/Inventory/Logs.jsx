@@ -9,7 +9,7 @@ import { Card, CardContent } from '@/Components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/Components/ui/table';
 import { formatDate } from '@/lib/format';
 
-export default function Logs({ logs, filters, branches, perfumes, users, today }) {
+export default function Logs({ logs, filters, branches, perfumes, users, today, filterErrors }) {
     return (
         <AppLayout title="Movimientos" breadcrumbs={[{ label: 'Inventario' }]}>
             <PageHeader title="Movimientos de stock" description="Cada reabastecimiento: quién, cuándo y cuánto. Solo lectura." />
@@ -25,6 +25,7 @@ export default function Logs({ logs, filters, branches, perfumes, users, today }
                         only={['logs', 'filters']}
                         filters={filters}
                         today={today}
+                        errors={filterErrors}
                         selects={[
                             { key: 'branch', label: 'Filtrar por sucursal', allLabel: 'Todas las sucursales', options: branches },
                             { key: 'perfume', label: 'Filtrar por perfume', allLabel: 'Todos los perfumes', options: perfumes },
