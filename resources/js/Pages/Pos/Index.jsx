@@ -8,6 +8,7 @@ import OpenShiftPanel from '@/Components/OpenShiftPanel';
 import PosLineBuilder from '@/Components/PosLineBuilder';
 import PosCart from '@/Components/PosCart';
 import StockWarningDialog from '@/Components/StockWarningDialog';
+import PosPaymentDialog from '@/Components/PosPaymentDialog';
 import CloseShiftDialog from '@/Components/CloseShiftDialog';
 import { Button } from '@/Components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
@@ -51,6 +52,7 @@ function detectShortages(lines, designated) {
 export default function Index({ openShift, canOpen, catalog }) {
     const [lines, setLines] = useState([]);
     const [warning, setWarning] = useState(null);
+    const [paying, setPaying] = useState(false);
     const [closing, setClosing] = useState(false);
     const [processing, setProcessing] = useState(false);
 
@@ -63,13 +65,16 @@ export default function Index({ openShift, canOpen, catalog }) {
         );
     }
 
-    const submit = () => {
+    const subtotal = lines.reduce((sum, l) => sum + l.lineTotal, 0);
+
+    const submit = (payments) => {
         setProcessing(true);
         router.post(route('sales.store'), {
             items: lines.map((l) => ({ container_id: l.container.id, perfume_id: l.perfume.id, ounces: l.ounces, pheromone_drops: l.drops })),
+            payments,
         }, {
             preserveScroll: true,
-            onSuccess: () => { setLines([]); setWarning(null); },
+            onSuccess: () => { setLines([]); setWarning(null); setPaying(false); },
             onError: (errors) => {
                 const message = Object.values(errors)[0];
                 if (message) toast.error(message);
@@ -81,7 +86,7 @@ export default function Index({ openShift, canOpen, catalog }) {
     const checkout = () => {
         const shortages = detectShortages(lines, catalog.designated);
         if (shortages.length > 0) { setWarning(shortages); return; }
-        submit();
+        setPaying(true);
     };
 
     return (
@@ -100,7 +105,23 @@ export default function Index({ openShift, canOpen, catalog }) {
                 </Card>
             </div>
 
-            {warning && <StockWarningDialog shortages={warning} onConfirm={submit} onCancel={() => setWarning(null)} processing={processing} />}
+            {warning && (
+                <StockWarningDialog
+                    shortages={warning}
+                    onConfirm={() => { setWarning(null); setPaying(true); }}
+                    onCancel={() => setWarning(null)}
+                    processing={processing}
+                />
+            )}
+            {paying && (
+                <PosPaymentDialog
+                    subtotal={subtotal}
+                    methods={catalog.paymentMethods}
+                    processing={processing}
+                    onConfirm={submit}
+                    onCancel={() => setPaying(false)}
+                />
+            )}
             {closing && <CloseShiftDialog shift={openShift} onClose={() => setClosing(false)} />}
         </AppLayout>
     );

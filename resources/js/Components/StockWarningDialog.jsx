@@ -18,7 +18,7 @@ export default function StockWarningDialog({ shortages, onConfirm, onCancel, pro
                 </ul>
                 <DialogFooter>
                     <Button variant="ghost" onClick={onCancel} disabled={processing}>Cancelar venta</Button>
-                    <Button onClick={onConfirm} disabled={processing}>Continuar venta</Button>
+                    <Button onClick={onConfirm} disabled={processing}>Continuar al cobro</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>
