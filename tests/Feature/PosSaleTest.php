@@ -234,3 +234,35 @@ it('rejects a payment with an inactive method', function () {
 
     expect(Sale::count())->toBe(0);
 });
+
+it('sends the active payment methods in POS order, with the surcharge the dialog previews', function () {
+    $branch = Branch::factory()->create();
+    $user = User::factory()->create(['role' => Role::Vendedor, 'branch_id' => $branch->id]);
+    app(OpenShift::class)->handle($user, 1000);
+    PaymentMethod::where('name', 'Transferencia')->update(['is_active' => false]);
+
+    $this->actingAs($user)->get(route('pos.index'))->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('Pos/Index', false)
+            ->where('catalog.paymentMethods.0.name', 'Efectivo')
+            ->where('catalog.paymentMethods.0.counts_as_cash', true)
+            ->where('catalog.paymentMethods.1.name', 'Datáfono')
+            ->where('catalog.paymentMethods.1.collects_reference', true)
+            ->where('catalog.paymentMethods.1.reference_required', true)
+            ->where('catalog.paymentMethods.1.surcharge_type', 'porcentual')
+            ->where('catalog.paymentMethods.1.surcharge_value', 3.0)
+            ->count('catalog.paymentMethods', 2));
+});
+
+it('sends each perfume uuid so the combobox can search by code', function () {
+    $branch = Branch::factory()->create();
+    $user = User::factory()->create(['role' => Role::Vendedor, 'branch_id' => $branch->id]);
+    app(OpenShift::class)->handle($user, 1000);
+    $category = Category::create(['name' => 'Diseñador', 'price_per_oz' => 20]);
+    $perfume = Perfume::factory()->create(['category_id' => $category->id]);
+
+    $this->actingAs($user)->get(route('pos.index'))->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('Pos/Index', false)
+            ->where('catalog.perfumes.0.uuid', $perfume->uuid));
+});

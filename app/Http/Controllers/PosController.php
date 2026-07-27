@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Enums\SupplyType;
 use App\Models\InventoryItem;
+use App\Models\PaymentMethod;
 use App\Models\Perfume;
 use App\Models\Setting;
 use App\Models\Shift;
@@ -45,6 +46,7 @@ class PosController extends Controller
             ->orderBy('name')->get()
             ->map(fn (Perfume $p) => [
                 'id' => $p->id,
+                'uuid' => $p->uuid,
                 'name' => $p->name,
                 'category' => $p->category?->name,
                 'price_per_oz' => (float) ($p->category?->price_per_oz ?? 0),
@@ -73,6 +75,19 @@ class PosController extends Controller
         $alcoholSupply = $alcoholId === null ? null : Supply::find((int) $alcoholId);
         $pheromoneSupply = $pheromoneId === null ? null : Supply::find((int) $pheromoneId);
 
+        // Ya vienen ordenados: el diálogo de cobro precarga el primero, asi
+        // que el orden es parte del contrato y no un detalle de presentacion.
+        $paymentMethods = PaymentMethod::query()->active()->inPosOrder()->get()
+            ->map(fn (PaymentMethod $m): array => [
+                'id' => $m->id,
+                'name' => $m->name,
+                'counts_as_cash' => $m->counts_as_cash,
+                'collects_reference' => $m->collects_reference,
+                'reference_required' => $m->reference_required,
+                'surcharge_type' => $m->surcharge_type?->value,
+                'surcharge_value' => $m->surcharge_value === null ? null : (float) $m->surcharge_value,
+            ]);
+
         return Inertia::render('Pos/Index', [
             'openShift' => [
                 'id' => $shift->id,
@@ -82,10 +97,12 @@ class PosController extends Controller
                 'opening_float' => (float) $shift->opening_float, // CloseShiftDialog needs it for "Esperado"
                 'sales_count' => $salesCount,
                 'sales_total' => $salesTotal,
+                'breakdown' => $shift->paymentBreakdown(),
             ],
             'catalog' => [
                 'perfumes' => $perfumes,
                 'containers' => $containers,
+                'paymentMethods' => $paymentMethods,
                 'pheromonePricePerDrop' => (float) Setting::get('pheromone_price_per_drop', '0'),
                 'designated' => [
                     'alcohol' => $alcoholSupply === null ? null : [
