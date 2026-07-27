@@ -3936,7 +3936,9 @@ Render `<SupplyForm form={form} typeOptions={typeOptions} unitOptions={unitOptio
 ```jsx
 const submit = (e) => {
     e.preventDefault();
-    form.transform((d) => ({ ...d, _method: 'put' })).post(route('supplies.update', supply.id), { forceFormData: true });
+    // transform() returns undefined in @inertiajs/react — it is a setter, not chainable like Vue's.
+    form.transform((d) => ({ ...d, _method: 'put' }));
+    form.post(route('supplies.update', supply.id), { forceFormData: true });
 };
 ```
 Pass `currentImageUrl={supply.image_url}` to `SupplyForm`.

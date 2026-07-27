@@ -10,7 +10,9 @@ export default function Edit({ supply, typeOptions, unitOptions }) {
 
     const submit = (e) => {
         e.preventDefault();
-        form.transform((d) => ({ ...d, _method: 'put' })).post(route('supplies.update', supply.id), { forceFormData: true });
+        // transform() sets a ref and returns undefined in @inertiajs/react — it is not chainable like Vue's.
+        form.transform((d) => ({ ...d, _method: 'put' }));
+        form.post(route('supplies.update', supply.id), { forceFormData: true });
     };
 
     return (
