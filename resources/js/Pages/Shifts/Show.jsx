@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { DollarSign, Home, Receipt, ShoppingCart } from 'lucide-react';
+import { Banknote, DollarSign, Home, Receipt, ShoppingCart } from 'lucide-react';
 import AppLayout from '@/Layouts/AppLayout';
 import PageHeader from '@/Components/PageHeader';
 import StatCard from '@/Components/StatCard';
@@ -41,9 +41,30 @@ export default function Show({ shift }) {
                 <StatCard label="Fondo inicial" value={formatCurrency(shift.opening_float)} icon={Home} tone="primary" />
                 <StatCard label="Ventas" value={shift.sales_count} icon={ShoppingCart} tone="secondary" />
                 <StatCard label="Facturado" value={formatCurrency(shift.sales_total)} icon={Receipt} tone="secondary" />
+                {shift.cash_total != null && <StatCard label="Efectivo esperado" value={formatCurrency(shift.cash_total)} icon={Banknote} tone="secondary" />}
                 {shift.counted_amount != null && <StatCard label="Contado" value={formatCurrency(shift.counted_amount)} icon={DollarSign} tone="secondary" />}
                 {shift.difference != null && <StatCard label="Diferencia" value={getDifferenceLabel(shift.difference)} icon={DollarSign} tone={getDifferenceTone(shift.difference)} />}
             </div>
+
+            {shift.breakdown.length > 0 && (
+                <Card className="rounded-lg">
+                    <CardHeader>
+                        <CardTitle className="text-base">Recaudo por medio de pago</CardTitle>
+                        <CardDescription>Solo los medios marcados como efectivo entran al conteo de caja.</CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-2">
+                        {shift.breakdown.map((row) => (
+                            <div key={row.name} className="flex items-center justify-between text-sm">
+                                <span className={row.counts_as_cash ? 'font-medium' : 'text-muted-foreground'}>
+                                    {row.name}
+                                    {row.surcharge > 0 && <span className="ml-2 text-xs text-muted-foreground">incluye {formatCurrency(row.surcharge)} de recargo</span>}
+                                </span>
+                                <span className="tabular-nums">{formatCurrency(row.total)}</span>
+                            </div>
+                        ))}
+                    </CardContent>
+                </Card>
+            )}
 
             {shift.note && (
                 <Card className="rounded-lg">
@@ -91,6 +112,16 @@ export default function Show({ shift }) {
                                             ))}
                                         </div>
                                     )}
+
+                                    <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t pt-3 text-xs text-muted-foreground">
+                                        {sale.payments.map((p, idx) => (
+                                            <span key={idx}>
+                                                {p.method} {formatCurrency(p.amount)}
+                                                {p.reference && ` · recibo ${p.reference}`}
+                                            </span>
+                                        ))}
+                                        {sale.surcharge_total > 0 && <span className="text-danger">recargo {formatCurrency(sale.surcharge_total)}</span>}
+                                    </div>
                                 </div>
                             ))}
                         </div>

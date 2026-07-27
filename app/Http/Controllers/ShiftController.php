@@ -58,7 +58,7 @@ class ShiftController extends Controller
     {
         $this->authorize('view', $shift);
 
-        $shift->load(['user:id,name', 'branch:id,name', 'sales' => fn ($q) => $q->latest('id'), 'sales.items.perfume:id,name', 'sales.items.container:id,name']);
+        $shift->load(['user:id,name', 'branch:id,name', 'sales' => fn ($q) => $q->latest('id'), 'sales.items.perfume:id,name', 'sales.items.container:id,name', 'sales.payments.paymentMethod:id,name']);
 
         // For open shifts, compute live sales figures from the relationship.
         // For closed shifts, use the persisted arqueo values.
@@ -83,6 +83,8 @@ class ShiftController extends Controller
                 'opening_float' => (float) $shift->opening_float,
                 'sales_count' => $salesCount,
                 'sales_total' => $salesTotal,
+                'cash_total' => $shift->cash_total === null ? null : (float) $shift->cash_total,
+                'breakdown' => $shift->paymentBreakdown(),
                 'counted_amount' => $shift->counted_amount === null ? null : (float) $shift->counted_amount,
                 'difference' => $shift->difference === null ? null : (float) $shift->difference,
                 'note' => $shift->note,
@@ -90,6 +92,13 @@ class ShiftController extends Controller
                     'id' => $sale->id,
                     'uuid' => $sale->uuid,
                     'total' => $sale->total,
+                    'surcharge_total' => (float) $sale->surcharge_total,
+                    'payments' => $sale->payments->map(fn ($p): array => [
+                        'method' => $p->paymentMethod?->name ?? 'Medio eliminado',
+                        'amount' => (float) $p->amount,
+                        'surcharge_amount' => (float) $p->surcharge_amount,
+                        'reference' => $p->reference,
+                    ]),
                     'created_at' => $sale->created_at->toIso8601String(),
                     'items' => $sale->items->map(fn ($i) => [
                         'perfume' => $i->perfume?->name ?? '—',

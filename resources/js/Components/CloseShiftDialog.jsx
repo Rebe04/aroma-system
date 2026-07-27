@@ -10,7 +10,12 @@ import { formatCurrency } from '@/lib/format';
 export default function CloseShiftDialog({ shift, onClose }) {
     const form = useForm({ counted_amount: '', note: '' });
 
-    const expected = Number(shift.opening_float ?? 0) + Number(shift.sales_total ?? 0);
+    // El cajon solo tiene lo que entro en efectivo. Sumar aqui la parte del
+    // desglose que cuenta como efectivo mantiene esta previsualizacion en el
+    // mismo criterio que CloseShift usa al guardar.
+    const breakdown = shift.breakdown ?? [];
+    const cashTotal = breakdown.filter((row) => row.counts_as_cash).reduce((sum, row) => sum + row.total, 0);
+    const expected = Number(shift.opening_float ?? 0) + cashTotal;
     const difference = form.data.counted_amount === '' ? null : Number(form.data.counted_amount) - expected;
 
     const submit = (e) => {
@@ -26,7 +31,7 @@ export default function CloseShiftDialog({ shift, onClose }) {
             <DialogContent>
                 <DialogHeader>
                     <DialogTitle>Cerrar turno</DialogTitle>
-                    <DialogDescription>Cuenta el efectivo de la caja y registra el cierre del turno.</DialogDescription>
+                    <DialogDescription>Cuenta solo el efectivo de la caja. Los demás medios no entran en el conteo.</DialogDescription>
                 </DialogHeader>
 
                 <div className="space-y-1 rounded-lg bg-muted/50 px-4 py-3 text-sm">
@@ -34,12 +39,26 @@ export default function CloseShiftDialog({ shift, onClose }) {
                         <span className="text-muted-foreground">Fondo inicial</span>
                         <span className="tabular-nums">{formatCurrency(shift.opening_float)}</span>
                     </div>
-                    <div className="flex items-center justify-between">
-                        <span className="text-muted-foreground">Ventas ({shift.sales_count})</span>
-                        <span className="tabular-nums">{formatCurrency(shift.sales_total)}</span>
-                    </div>
-                    <div className="flex items-center justify-between font-medium">
-                        <span>Esperado</span>
+
+                    {breakdown.length === 0 ? (
+                        <div className="flex items-center justify-between">
+                            <span className="text-muted-foreground">Ventas ({shift.sales_count})</span>
+                            <span className="tabular-nums">{formatCurrency(shift.sales_total)}</span>
+                        </div>
+                    ) : (
+                        breakdown.map((row) => (
+                            <div key={row.name} className="flex items-center justify-between">
+                                <span className={row.counts_as_cash ? '' : 'text-muted-foreground'}>
+                                    {row.name}
+                                    {!row.counts_as_cash && <span className="ml-1 text-xs">(no entra a la caja)</span>}
+                                </span>
+                                <span className={`tabular-nums ${row.counts_as_cash ? '' : 'text-muted-foreground'}`}>{formatCurrency(row.total)}</span>
+                            </div>
+                        ))
+                    )}
+
+                    <div className="flex items-center justify-between border-t pt-1 font-medium">
+                        <span>Efectivo esperado</span>
                         <span className="tabular-nums">{formatCurrency(expected)}</span>
                     </div>
                 </div>

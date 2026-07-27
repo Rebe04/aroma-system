@@ -6,6 +6,7 @@ use App\Enums\Role;
 use App\Models\Branch;
 use App\Models\Category;
 use App\Models\InventoryItem;
+use App\Models\PaymentMethod;
 use App\Models\Perfume;
 use App\Models\Sale;
 use App\Models\Setting;
@@ -145,5 +146,33 @@ it('shows live sales count and total for an open shift in the detail view', func
             ->where('shift.sales_total', 40));
 
     // Reset Setting cache for cleanup
+    (new ReflectionProperty(Setting::class, 'memo'))->setValue(null, null);
+});
+
+it('sends the payment breakdown and cash total to the shift detail', function () {
+    $f = saleFixture();
+    $cash = PaymentMethod::where('name', 'Efectivo')->value('id');
+    $transfer = PaymentMethod::where('name', 'Transferencia')->value('id');
+
+    app(RegisterSale::class)->handle($f['user'], [
+        ['container_id' => $f['free']->id, 'perfume_id' => $f['perfumeD']->id, 'ounces' => 2, 'pheromone_drops' => 0],
+    ], [
+        ['payment_method_id' => $cash, 'amount' => 25],
+        ['payment_method_id' => $transfer, 'amount' => 15],
+    ]);
+
+    $shift = Shift::where('user_id', $f['user']->id)->firstOrFail();
+
+    $this->actingAs($f['user'])
+        ->get(route('shifts.show', $shift))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('Shifts/Show', false)
+            ->where('shift.sales_total', 40)
+            ->where('shift.breakdown.0.name', 'Efectivo')
+            ->where('shift.breakdown.0.total', 25)
+            ->where('shift.breakdown.1.name', 'Transferencia')
+            ->where('shift.breakdown.1.total', 15));
+
     (new ReflectionProperty(Setting::class, 'memo'))->setValue(null, null);
 });
