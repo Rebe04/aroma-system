@@ -241,17 +241,29 @@ it('sends the active payment methods in POS order, with the surcharge the dialog
     app(OpenShift::class)->handle($user, 1000);
     PaymentMethod::where('name', 'Transferencia')->update(['is_active' => false]);
 
+    // Scramble sort_order relative to id order so the test genuinely falsifies missing inPosOrder().
+    // Datáfono (id 3) gets sort_order 0 so it comes first despite being inserted last.
+    PaymentMethod::where('name', 'Datáfono')->update(['sort_order' => 0]);
+    // Add another method with sort_order 1 (same as Efectivo) but a name that sorts before it
+    // to test the name tie-break in inPosOrder().
+    PaymentMethod::factory()->create([
+        'name' => 'Afiliación',
+        'is_active' => true,
+        'sort_order' => 1,
+    ]);
+
     $this->actingAs($user)->get(route('pos.index'))->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('Pos/Index', false)
-            ->where('catalog.paymentMethods.0.name', 'Efectivo')
-            ->where('catalog.paymentMethods.0.counts_as_cash', true)
-            ->where('catalog.paymentMethods.1.name', 'Datáfono')
-            ->where('catalog.paymentMethods.1.collects_reference', true)
-            ->where('catalog.paymentMethods.1.reference_required', true)
-            ->where('catalog.paymentMethods.1.surcharge_type', 'porcentual')
-            ->where('catalog.paymentMethods.1.surcharge_value', fn ($value) => (float) $value === 3.0)
-            ->count('catalog.paymentMethods', 2));
+            ->where('catalog.paymentMethods.0.name', 'Datáfono')
+            ->where('catalog.paymentMethods.1.name', 'Afiliación')
+            ->where('catalog.paymentMethods.2.name', 'Efectivo')
+            ->where('catalog.paymentMethods.2.counts_as_cash', true)
+            ->where('catalog.paymentMethods.0.collects_reference', true)
+            ->where('catalog.paymentMethods.0.reference_required', true)
+            ->where('catalog.paymentMethods.0.surcharge_type', 'porcentual')
+            ->where('catalog.paymentMethods.0.surcharge_value', fn ($value) => ! is_string($value) && (float) $value === 3.0)
+            ->count('catalog.paymentMethods', 3));
 });
 
 it('sends each perfume uuid so the combobox can search by code', function () {
