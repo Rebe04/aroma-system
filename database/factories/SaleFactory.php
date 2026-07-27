@@ -15,11 +15,15 @@ class SaleFactory extends Factory
 
     public function definition(): array
     {
+        $subtotal = fake()->randomFloat(2, 1000, 20000);
+
         return [
             'shift_id' => Shift::factory(),
             'user_id' => User::factory(),
             'branch_id' => Branch::factory(),
-            'total' => fake()->randomFloat(2, 1000, 20000),
+            'subtotal' => $subtotal,
+            'surcharge_total' => 0,
+            'total' => $subtotal,
         ];
     }
 }

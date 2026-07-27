@@ -9,14 +9,18 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
-#[Fillable(['shift_id', 'user_id', 'branch_id', 'total'])]
+#[Fillable(['shift_id', 'user_id', 'branch_id', 'subtotal', 'surcharge_total', 'total'])]
 class Sale extends Model
 {
     use HasFactory;
 
     protected function casts(): array
     {
-        return ['total' => 'decimal:2'];
+        return [
+            'subtotal' => 'decimal:2',
+            'surcharge_total' => 'decimal:2',
+            'total' => 'decimal:2',
+        ];
     }
 
     /**
@@ -48,5 +52,10 @@ class Sale extends Model
     public function items(): HasMany
     {
         return $this->hasMany(SaleItem::class);
+    }
+
+    public function payments(): HasMany
+    {
+        return $this->hasMany(SalePayment::class);
     }
 }

@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
-#[Fillable(['user_id', 'branch_id', 'opened_at', 'closed_at', 'opening_float', 'counted_amount', 'sales_total', 'sales_count', 'difference', 'note'])]
+#[Fillable(['user_id', 'branch_id', 'opened_at', 'closed_at', 'opening_float', 'counted_amount', 'sales_total', 'sales_count', 'cash_total', 'difference', 'note'])]
 class Shift extends Model
 {
     use HasFactory;
@@ -24,6 +24,7 @@ class Shift extends Model
             'counted_amount' => 'decimal:2',
             'sales_total' => 'decimal:2',
             'sales_count' => 'integer',
+            'cash_total' => 'decimal:2',
             'difference' => 'decimal:2',
         ];
     }
