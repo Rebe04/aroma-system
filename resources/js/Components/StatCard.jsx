@@ -28,7 +28,7 @@ export default function StatCard({ label, value, icon: Icon, tone = 'primary', p
             ref={ref}
             onMouseEnter={setOrigin}
             onMouseLeave={setOrigin}
-            className="group relative isolate flex flex-col overflow-hidden rounded-lg border bg-card text-card-foreground shadow-sm transition-shadow duration-300 hover:shadow-md"
+            className="group @container/stat relative isolate flex flex-col overflow-hidden rounded-lg border bg-card text-card-foreground shadow-sm transition-shadow duration-300 hover:shadow-md"
             style={{ '--fill': tokens.fill, '--fg': tokens.fg }}
         >
             <span
@@ -37,21 +37,28 @@ export default function StatCard({ label, value, icon: Icon, tone = 'primary', p
                 style={{ left: 'var(--x, 50%)', top: 'var(--y, 50%)' }}
             />
 
-            <div className="flex flex-1 items-center gap-4 p-5">
+            {/* Sizing follows the card's own width, not the viewport's: these cards sit inside the
+                sidebar inset, so a wide window can still leave a narrow card. */}
+            <div className="flex flex-1 items-center gap-3 p-4 @min-[17rem]/stat:gap-4 @min-[17rem]/stat:p-5">
                 <span
                     className={cn(
-                        'grid size-12 shrink-0 place-items-center rounded-full transition-colors duration-300 group-hover:bg-white group-hover:text-[var(--fill)]',
+                        'grid size-10 shrink-0 place-items-center rounded-full transition-colors duration-300 group-hover:bg-white group-hover:text-[var(--fill)] @min-[17rem]/stat:size-12',
                         tokens.soft,
                     )}
                     aria-hidden="true"
                 >
-                    <Icon className="size-6" />
+                    <Icon className="size-5 @min-[17rem]/stat:size-6" />
                 </span>
                 <div className="min-w-0">
                     <p className="truncate text-sm text-muted-foreground transition-colors duration-300 group-hover:text-[var(--fg)] group-hover:opacity-90">
                         {label}
                     </p>
-                    <p className="text-2xl font-semibold tabular-nums text-foreground transition-colors duration-300 group-hover:text-[var(--fg)]">
+                    {/* truncate is the backstop: an amount too long for its card gets an ellipsis
+                        instead of being sliced mid-digit by the card's overflow-hidden. */}
+                    <p
+                        title={typeof value === 'string' ? value : undefined}
+                        className="truncate text-xl font-semibold tabular-nums text-foreground transition-colors duration-300 group-hover:text-[var(--fg)] @min-[17rem]/stat:text-2xl"
+                    >
                         {value}
                     </p>
                 </div>

@@ -37,13 +37,17 @@ export default function Show({ shift }) {
                 }
             />
 
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-                <StatCard label="Fondo inicial" value={formatCurrency(shift.opening_float)} icon={Home} tone="primary" />
-                <StatCard label="Ventas" value={shift.sales_count} icon={ShoppingCart} tone="secondary" />
-                <StatCard label="Facturado" value={formatCurrency(shift.sales_total)} icon={Receipt} tone="secondary" />
-                {shift.cash_total != null && <StatCard label="Efectivo esperado" value={formatCurrency(shift.cash_total)} icon={Banknote} tone="secondary" />}
-                {shift.counted_amount != null && <StatCard label="Contado" value={formatCurrency(shift.counted_amount)} icon={DollarSign} tone="secondary" />}
-                {shift.difference != null && <StatCard label="Diferencia" value={getDifferenceLabel(shift.difference)} icon={DollarSign} tone={getDifferenceTone(shift.difference)} />}
+            {/* Columns key off this wrapper's width, not the viewport's, so the sidebar's 17rem
+                is already discounted. Each step keeps cards wide enough for a COP amount. */}
+            <div className="@container">
+                <div className="grid gap-4 @md:grid-cols-2 @3xl:grid-cols-3 @6xl:grid-cols-4 @min-[86rem]:grid-cols-5">
+                    <StatCard label="Fondo inicial" value={formatCurrency(shift.opening_float)} icon={Home} tone="primary" />
+                    <StatCard label="Ventas" value={shift.sales_count} icon={ShoppingCart} tone="secondary" />
+                    <StatCard label="Facturado" value={formatCurrency(shift.sales_total)} icon={Receipt} tone="secondary" />
+                    {shift.cash_total != null && <StatCard label="Efectivo esperado" value={formatCurrency(shift.cash_total)} icon={Banknote} tone="secondary" />}
+                    {shift.counted_amount != null && <StatCard label="Contado" value={formatCurrency(shift.counted_amount)} icon={DollarSign} tone="secondary" />}
+                    {shift.difference != null && <StatCard label="Diferencia" value={getDifferenceLabel(shift.difference)} icon={DollarSign} tone={getDifferenceTone(shift.difference)} />}
+                </div>
             </div>
 
             {shift.breakdown.length > 0 && (
