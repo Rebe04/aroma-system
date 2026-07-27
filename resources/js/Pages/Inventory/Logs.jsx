@@ -1,21 +1,15 @@
-import { router } from '@inertiajs/react';
 import { ArrowRight, ScrollText } from 'lucide-react';
 import AppLayout from '@/Layouts/AppLayout';
 import PageHeader from '@/Components/PageHeader';
 import EmptyState from '@/Components/EmptyState';
 import MovementTabs from '@/Components/MovementTabs';
+import LogFilters from '@/Components/LogFilters';
 import Pagination from '@/Components/DataTable/Pagination';
 import { Card, CardContent } from '@/Components/ui/card';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/Components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/Components/ui/table';
 import { formatDate } from '@/lib/format';
 
-export default function Logs({ logs, filters, branches, perfumes }) {
-    const navigate = (overrides) =>
-        router.get(route('inventory-logs.index'), { ...filters, ...overrides, page: 1 }, { preserveState: true, preserveScroll: true, replace: true, only: ['logs', 'filters'] });
-
-    const val = (v) => (v ? String(v) : 'todos');
-
+export default function Logs({ logs, filters, branches, perfumes, users, today }) {
     return (
         <AppLayout title="Movimientos" breadcrumbs={[{ label: 'Inventario' }]}>
             <PageHeader title="Movimientos de stock" description="Cada reabastecimiento: quién, cuándo y cuánto. Solo lectura." />
@@ -25,21 +19,18 @@ export default function Logs({ logs, filters, branches, perfumes }) {
             </div>
 
             <Card className="rounded-lg">
-                <CardContent className="flex flex-wrap items-center gap-3 p-6 pb-0">
-                    <Select value={val(filters.branch)} onValueChange={(v) => navigate({ branch: v === 'todos' ? null : v })}>
-                        <SelectTrigger className="w-52" aria-label="Filtrar por sucursal"><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="todos">Todas las sucursales</SelectItem>
-                            {branches.map((b) => <SelectItem key={b.id} value={String(b.id)}>{b.name}</SelectItem>)}
-                        </SelectContent>
-                    </Select>
-                    <Select value={val(filters.perfume)} onValueChange={(v) => navigate({ perfume: v === 'todos' ? null : v })}>
-                        <SelectTrigger className="w-52" aria-label="Filtrar por perfume"><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                            <SelectItem value="todos">Todos los perfumes</SelectItem>
-                            {perfumes.map((p) => <SelectItem key={p.id} value={String(p.id)}>{p.name}</SelectItem>)}
-                        </SelectContent>
-                    </Select>
+                <CardContent className="p-6 pb-0">
+                    <LogFilters
+                        routeName="inventory-logs.index"
+                        only={['logs', 'filters']}
+                        filters={filters}
+                        today={today}
+                        selects={[
+                            { key: 'branch', label: 'Filtrar por sucursal', allLabel: 'Todas las sucursales', options: branches },
+                            { key: 'perfume', label: 'Filtrar por perfume', allLabel: 'Todos los perfumes', options: perfumes },
+                            { key: 'user', label: 'Filtrar por usuario', allLabel: 'Todos los usuarios', options: users },
+                        ]}
+                    />
                 </CardContent>
 
                 {logs.data.length === 0 ? (

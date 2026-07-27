@@ -69,3 +69,57 @@ it('refuses the movement log to a vendedor', function () {
         ->get('/stock/movimientos')
         ->assertForbidden();
 });
+
+it('finds a movement made at 8pm Bogota under that day, not the next', function () {
+    $log = InventoryLog::factory()->create();
+    // 2026-07-28 01:00 UTC = 2026-07-27 20:00 en Bogota.
+    $log->forceFill(['created_at' => '2026-07-28 01:00:00'])->save();
+
+    $this->actingAs($this->superadmin)
+        ->get(route('inventory-logs.index', ['from' => '2026-07-27', 'to' => '2026-07-27']))
+        ->assertInertia(fn ($page) => $page->count('logs.data', 1));
+
+    $this->actingAs($this->superadmin)
+        ->get(route('inventory-logs.index', ['from' => '2026-07-28', 'to' => '2026-07-28']))
+        ->assertInertia(fn ($page) => $page->count('logs.data', 0));
+});
+
+it('filters movements by user', function () {
+    $mine = InventoryLog::factory()->create(['user_id' => $this->superadmin->id]);
+    InventoryLog::factory()->create();
+
+    $this->actingAs($this->superadmin)
+        ->get(route('inventory-logs.index', ['user' => $this->superadmin->id]))
+        ->assertInertia(fn ($page) => $page
+            ->count('logs.data', 1)
+            ->where('logs.data.0.id', $mine->id));
+});
+
+it('rejects a reversed date range instead of showing an unexplained empty list', function () {
+    $this->actingAs($this->superadmin)
+        ->get(route('inventory-logs.index', ['from' => '2026-07-28', 'to' => '2026-07-27']))
+        ->assertSessionHasErrors('to');
+});
+
+it('offers every active user in the filter, not only those with movements', function () {
+    // $this->superadmin y $this->admin del beforeEach ya cuentan como activos:
+    // el total esperado no es un numero fijo, es la base mas los dos de aqui.
+    $before = User::query()->active()->count();
+
+    User::factory()->create(['name' => 'Beto']);
+    User::factory()->create(['name' => 'Carlos', 'is_active' => false]);
+
+    $this->actingAs($this->superadmin)->get(route('inventory-logs.index'))
+        ->assertInertia(fn ($page) => $page
+            ->count('users', $before + 1)
+            ->where('users', fn ($users) => $users->pluck('name')->contains('Beto')
+                && ! $users->pluck('name')->contains('Carlos')));
+});
+
+it('sends today in the business timezone for the Hoy button', function () {
+    $this->travelTo('2026-07-28 02:00:00');
+
+    $this->actingAs($this->superadmin)
+        ->get(route('inventory-logs.index'))
+        ->assertInertia(fn ($page) => $page->where('today', '2026-07-27'));
+});

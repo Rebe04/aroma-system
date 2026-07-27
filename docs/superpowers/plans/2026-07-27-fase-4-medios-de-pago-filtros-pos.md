@@ -3422,6 +3422,8 @@ git commit -m "feat: searchable extract combobox, leaner container select, ounce
 
 La vista ya filtra por sucursal y perfume; gana fecha y usuario. La barra de filtros se extrae a un componente compartido porque Task 12 la reutiliza tal cual.
 
+> **Permisos: sin cambios.** `InventoryLogPolicy::viewAny` sigue siendo exclusiva de Superadmin — esta fase no la amplía a Admin. Los fixtures de las pruebas de este task actúan como Superadmin (reutiliza `$this->superadmin` del `beforeEach` ya existente en el archivo), no como Admin.
+
 **Files:**
 - Create: `resources/js/Components/LogFilters.jsx`
 - Modify: `app/Http/Controllers/InventoryLogController.php`
@@ -3439,54 +3441,55 @@ Agrega a `tests/Feature/InventoryLogTest.php`. La primera prueba es la que fija 
 
 ```php
 it('finds a movement made at 8pm Bogota under that day, not the next', function () {
-    $manager = User::factory()->create(['role' => Role::Admin]);
     $log = InventoryLog::factory()->create();
     // 2026-07-28 01:00 UTC = 2026-07-27 20:00 en Bogota.
     $log->forceFill(['created_at' => '2026-07-28 01:00:00'])->save();
 
-    $this->actingAs($manager)
+    $this->actingAs($this->superadmin)
         ->get(route('inventory-logs.index', ['from' => '2026-07-27', 'to' => '2026-07-27']))
         ->assertInertia(fn ($page) => $page->count('logs.data', 1));
 
-    $this->actingAs($manager)
+    $this->actingAs($this->superadmin)
         ->get(route('inventory-logs.index', ['from' => '2026-07-28', 'to' => '2026-07-28']))
         ->assertInertia(fn ($page) => $page->count('logs.data', 0));
 });
 
 it('filters movements by user', function () {
-    $manager = User::factory()->create(['role' => Role::Admin]);
-    $mine = InventoryLog::factory()->create(['user_id' => $manager->id]);
+    $mine = InventoryLog::factory()->create(['user_id' => $this->superadmin->id]);
     InventoryLog::factory()->create();
 
-    $this->actingAs($manager)
-        ->get(route('inventory-logs.index', ['user' => $manager->id]))
+    $this->actingAs($this->superadmin)
+        ->get(route('inventory-logs.index', ['user' => $this->superadmin->id]))
         ->assertInertia(fn ($page) => $page
             ->count('logs.data', 1)
             ->where('logs.data.0.id', $mine->id));
 });
 
 it('rejects a reversed date range instead of showing an unexplained empty list', function () {
-    $this->actingAs(User::factory()->create(['role' => Role::Admin]))
+    $this->actingAs($this->superadmin)
         ->get(route('inventory-logs.index', ['from' => '2026-07-28', 'to' => '2026-07-27']))
         ->assertSessionHasErrors('to');
 });
 
 it('offers every active user in the filter, not only those with movements', function () {
-    $manager = User::factory()->create(['role' => Role::Admin, 'name' => 'Ana']);
+    // $this->superadmin y $this->admin del beforeEach ya cuentan como activos:
+    // el total esperado no es un numero fijo, es esa base mas los dos de aqui.
+    $before = User::query()->active()->count();
+
     User::factory()->create(['name' => 'Beto']);
     User::factory()->create(['name' => 'Carlos', 'is_active' => false]);
 
-    $this->actingAs($manager)->get(route('inventory-logs.index'))
+    $this->actingAs($this->superadmin)->get(route('inventory-logs.index'))
         ->assertInertia(fn ($page) => $page
-            ->where('users.0.name', 'Ana')
-            ->where('users.1.name', 'Beto')
-            ->count('users', 2));
+            ->count('users', $before + 1)
+            ->where('users', fn ($users) => $users->pluck('name')->contains('Beto')
+                && ! $users->pluck('name')->contains('Carlos')));
 });
 
 it('sends today in the business timezone for the Hoy button', function () {
     $this->travelTo('2026-07-28 02:00:00');
 
-    $this->actingAs(User::factory()->create(['role' => Role::Admin]))
+    $this->actingAs($this->superadmin)
         ->get(route('inventory-logs.index'))
         ->assertInertia(fn ($page) => $page->where('today', '2026-07-27'));
 });
@@ -3685,6 +3688,8 @@ git commit -m "feat: filter extract movements by date range and user"
 
 Esta vista no tiene hoy **ningún** filtro. Gana los cuatro, reutilizando el componente de Task 11.
 
+> **Permisos: sin cambios.** `SupplyInventoryLogPolicy::viewAny` sigue siendo exclusiva de Superadmin — esta fase no la amplía a Admin. Los fixtures de las pruebas de este task actúan como Superadmin, no como Admin.
+
 **Files:**
 - Modify: `app/Http/Controllers/SupplyInventoryLogController.php`
 - Modify: `resources/js/Pages/SupplyInventory/Logs.jsx`
@@ -3701,7 +3706,6 @@ Esta vista no tiene hoy **ningún** filtro. Gana los cuatro, reutilizando el com
 ```php
 <?php
 
-use App\Enums\Role;
 use App\Models\Branch;
 use App\Models\Supply;
 use App\Models\SupplyInventoryItem;
@@ -3723,7 +3727,7 @@ function supplyLog(Branch $branch, Supply $supply, User $user, string $createdAt
 }
 
 it('filters supply movements by branch, supply, user and date', function () {
-    $manager = User::factory()->create(['role' => Role::Admin]);
+    $manager = User::factory()->superadmin()->create();
     $other = User::factory()->create();
     $branchA = Branch::factory()->create();
     $branchB = Branch::factory()->create();
@@ -3743,13 +3747,13 @@ it('filters supply movements by branch, supply, user and date', function () {
 });
 
 it('rejects a reversed date range', function () {
-    $this->actingAs(User::factory()->create(['role' => Role::Admin]))
+    $this->actingAs(User::factory()->superadmin()->create())
         ->get(route('supply-inventory-logs.index', ['from' => '2026-07-28', 'to' => '2026-07-27']))
         ->assertSessionHasErrors('to');
 });
 
 it('sends the filter options the screen needs', function () {
-    $manager = User::factory()->create(['role' => Role::Admin, 'name' => 'Ana']);
+    $manager = User::factory()->superadmin()->create(['name' => 'Ana']);
     Branch::factory()->create(['name' => 'Centro']);
     Supply::factory()->container(100, 0)->create(['name' => 'Envase 100ml']);
 
