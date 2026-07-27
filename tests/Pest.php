@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\PaymentMethod;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -52,7 +53,17 @@ expect()->extend('toBeOne', function () {
 |
 */
 
-function something()
+/**
+ * Una unica linea de pago en efectivo, usando el medio que siembra la
+ * migracion. La mayoria de las pruebas solo necesita "se pago todo en
+ * efectivo"; esto evita repetir la consulta en cada llamada a RegisterSale.
+ *
+ * @return array<int, array{payment_method_id: int, amount: float}>
+ */
+function cashPayment(float $amount): array
 {
-    // ..
+    return [[
+        'payment_method_id' => PaymentMethod::where('name', 'Efectivo')->value('id'),
+        'amount' => $amount,
+    ]];
 }

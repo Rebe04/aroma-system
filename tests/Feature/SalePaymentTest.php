@@ -1,0 +1,120 @@
+<?php
+
+use App\Actions\RegisterSale;
+use App\Models\PaymentMethod;
+use App\Models\Sale;
+use App\Models\Setting;
+use Illuminate\Validation\ValidationException;
+
+afterEach(function (): void {
+    (new ReflectionProperty(Setting::class, 'memo'))->setValue(null, null);
+});
+
+/** Una linea de 2 oz del extracto de $20/oz en el envase gratis: subtotal 40. */
+function fortyPesoLine(array $f): array
+{
+    return [['container_id' => $f['free']->id, 'perfume_id' => $f['perfumeD']->id, 'ounces' => 2, 'pheromone_drops' => 0]];
+}
+
+it('records a single cash payment and leaves the total equal to the subtotal', function () {
+    $f = saleFixture();
+
+    $sale = app(RegisterSale::class)->handle($f['user'], fortyPesoLine($f), cashPayment(40))['sale'];
+
+    expect((float) $sale->subtotal)->toBe(40.00)
+        ->and((float) $sale->surcharge_total)->toBe(0.00)
+        ->and((float) $sale->total)->toBe(40.00)
+        ->and($sale->payments)->toHaveCount(1)
+        ->and((float) $sale->payments[0]->amount)->toBe(40.00)
+        ->and($sale->payments[0]->surcharge_type)->toBeNull();
+});
+
+it('charges a percentage surcharge only on the portion paid with that method', function () {
+    $f = saleFixture();
+    $cash = PaymentMethod::where('name', 'Efectivo')->value('id');
+    $card = PaymentMethod::factory()->percent(3)->create(['name' => 'Datáfono Bancolombia']);
+
+    // 40 de subtotal, dividido 25 en efectivo y 15 con tarjeta al 3%.
+    // Recargo = 3% de 15 = 0.45. Total = 40.45.
+    $sale = app(RegisterSale::class)->handle($f['user'], fortyPesoLine($f), [
+        ['payment_method_id' => $cash, 'amount' => 25],
+        ['payment_method_id' => $card->id, 'amount' => 15],
+    ])['sale'];
+
+    expect((float) $sale->subtotal)->toBe(40.00)
+        ->and((float) $sale->surcharge_total)->toBe(0.45)
+        ->and((float) $sale->total)->toBe(40.45);
+
+    $cardPayment = $sale->payments->firstWhere('payment_method_id', $card->id);
+    expect((float) $cardPayment->surcharge_amount)->toBe(0.45)
+        ->and($cardPayment->surcharge_type->value)->toBe('porcentual')
+        ->and((float) $cardPayment->surcharge_value)->toBe(3.00);
+});
+
+it('charges a fixed surcharge once per payment line, not once per sale', function () {
+    $f = saleFixture();
+    $card = PaymentMethod::factory()->fixed(2)->create(['name' => 'Tarjeta']);
+
+    // Dos tarjetas distintas: dos transacciones, dos recargos fijos.
+    $sale = app(RegisterSale::class)->handle($f['user'], fortyPesoLine($f), [
+        ['payment_method_id' => $card->id, 'amount' => 20],
+        ['payment_method_id' => $card->id, 'amount' => 20],
+    ])['sale'];
+
+    expect($sale->payments)->toHaveCount(2)
+        ->and((float) $sale->surcharge_total)->toBe(4.00)
+        ->and((float) $sale->total)->toBe(44.00);
+});
+
+it('rejects the whole sale, leaving no trace, when the payments do not add up to the subtotal', function () {
+    $f = saleFixture();
+    $before = (float) $f['perfumeD']->inventoryItems()->first()?->quantity_oz;
+
+    expect(fn () => app(RegisterSale::class)->handle($f['user'], fortyPesoLine($f), cashPayment(39)))
+        ->toThrow(ValidationException::class);
+
+    expect(Sale::count())->toBe(0);
+    // La transaccion revierte tambien el descuento de stock.
+    expect((float) $f['perfumeD']->inventoryItems()->first()->quantity_oz)->toBe($before);
+});
+
+it('rejects a payment missing a reference the method requires', function () {
+    $f = saleFixture();
+    $card = PaymentMethod::factory()->withReference()->create(['name' => 'Datáfono Davivienda']);
+
+    expect(fn () => app(RegisterSale::class)->handle($f['user'], fortyPesoLine($f), [
+        ['payment_method_id' => $card->id, 'amount' => 40],
+    ]))->toThrow(ValidationException::class);
+
+    expect(Sale::count())->toBe(0);
+});
+
+it('stores the reference for a method that collects one and discards it for a method that does not', function () {
+    $f = saleFixture();
+    $cash = PaymentMethod::where('name', 'Efectivo')->value('id');
+    $card = PaymentMethod::factory()->withReference()->create(['name' => 'Datáfono BBVA']);
+
+    $sale = app(RegisterSale::class)->handle($f['user'], fortyPesoLine($f), [
+        ['payment_method_id' => $cash, 'amount' => 20, 'reference' => '  0099  '],
+        ['payment_method_id' => $card->id, 'amount' => 20, 'reference' => ' 004512 '],
+    ])['sale'];
+
+    expect($sale->payments->firstWhere('payment_method_id', $cash)->reference)->toBeNull()
+        ->and($sale->payments->firstWhere('payment_method_id', $card->id)->reference)->toBe('004512');
+});
+
+it('does not restate an old sale when the surcharge rate changes afterwards', function () {
+    $f = saleFixture();
+    $card = PaymentMethod::factory()->percent(3)->create(['name' => 'Datáfono Falabella']);
+
+    $sale = app(RegisterSale::class)->handle($f['user'], fortyPesoLine($f), [
+        ['payment_method_id' => $card->id, 'amount' => 40],
+    ])['sale'];
+
+    $card->update(['surcharge_value' => 10]);
+
+    $sale->refresh()->load('payments');
+    expect((float) $sale->total)->toBe(41.20)
+        ->and((float) $sale->payments[0]->surcharge_value)->toBe(3.00)
+        ->and((float) $sale->payments[0]->surcharge_amount)->toBe(1.20);
+});

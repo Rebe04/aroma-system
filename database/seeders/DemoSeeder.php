@@ -8,6 +8,7 @@ use App\Enums\SupplyUnit;
 use App\Models\Branch;
 use App\Models\Category;
 use App\Models\InventoryItem;
+use App\Models\PaymentMethod;
 use App\Models\Perfume;
 use App\Models\Setting;
 use App\Models\Supply;
@@ -67,12 +68,24 @@ class DemoSeeder extends Seeder
         // A demo vendor with an open shift and a couple of sample sales.
         $vendedor = User::where('email', 'vendedor@aroma.test')->first();
         if ($vendedor !== null) {
+            $efectivo = PaymentMethod::where('name', 'Efectivo')->value('id');
+            $datafono = PaymentMethod::where('name', 'Datáfono')->value('id');
+
             app(OpenShift::class)->handle($vendedor, 5000);
+
+            // 2 oz * $20/oz (Diseñador) + envase gratis = 40
             app(RegisterSale::class)->handle($vendedor, [
                 ['container_id' => $env100->id, 'perfume_id' => $perfumes->first()->id, 'ounces' => 2, 'pheromone_drops' => 0],
+            ], [
+                ['payment_method_id' => $efectivo, 'amount' => 40],
             ]);
+
+            // 1.5 oz * $35/oz (Nicho) + $1.800 envase + 3 gotas * $500 = 3.352,50
             app(RegisterSale::class)->handle($vendedor, [
                 ['container_id' => $envLujo->id, 'perfume_id' => $perfumes->get(1)->id, 'ounces' => 1.5, 'pheromone_drops' => 3],
+            ], [
+                ['payment_method_id' => $efectivo, 'amount' => 1352.50],
+                ['payment_method_id' => $datafono, 'amount' => 2000, 'reference' => '004512'],
             ]);
         }
     }

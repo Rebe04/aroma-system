@@ -6,6 +6,7 @@ use App\Enums\OunceSource;
 use App\Enums\SupplyUnit;
 use App\Models\InventoryItem;
 use App\Models\InventoryLog;
+use App\Models\PaymentMethod;
 use App\Models\Perfume;
 use App\Models\Sale;
 use App\Models\Setting;
@@ -16,6 +17,7 @@ use App\Models\SupplyInventoryLog;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 
 class RegisterSale
 {
@@ -27,11 +29,15 @@ class RegisterSale
      * offending components are returned so the POS can nudge a restock.
      *
      * @param  array<int, array{container_id:int, perfume_id:int, ounces:float, pheromone_drops:int}>  $lines
+     * @param  array<int, array{payment_method_id:int, amount:float, reference?:?string}>  $payments
      * @return array{sale: Sale, shortages: array<int, string>}
+     *
+     * @throws ValidationException si los pagos no suman el subtotal o falta un
+     *                             numero de recibo obligatorio.
      */
-    public function handle(User $actor, array $lines, OunceSource $source = OunceSource::Manual): array
+    public function handle(User $actor, array $lines, array $payments, OunceSource $source = OunceSource::Manual): array
     {
-        return DB::transaction(function () use ($actor, $lines, $source) {
+        return DB::transaction(function () use ($actor, $lines, $payments, $source) {
             $shift = Shift::query()
                 ->where('user_id', $actor->id)
                 ->whereNull('closed_at')
@@ -84,13 +90,19 @@ class RegisterSale
                 ];
             }
 
+            $subtotal = round($total, 2);
+            [$paymentsData, $surchargeTotal] = $this->resolvePayments($payments, $subtotal);
+
             $sale = Sale::create([
                 'shift_id' => $shift->id,
                 'user_id' => $actor->id,
                 'branch_id' => $branchId,
-                'total' => round($total, 2),
+                'subtotal' => $subtotal,
+                'surcharge_total' => $surchargeTotal,
+                'total' => round($subtotal + $surchargeTotal, 2),
             ]);
             $sale->items()->createMany($itemsData);
+            $sale->payments()->createMany($paymentsData);
 
             $shortages = [];
 
@@ -181,8 +193,70 @@ class RegisterSale
                 }
             }
 
-            return ['sale' => $sale->load('items'), 'shortages' => array_values(array_unique($shortages))];
+            return ['sale' => $sale->load('items', 'payments'), 'shortages' => array_values(array_unique($shortages))];
         });
+    }
+
+    /**
+     * Valida las lineas de pago contra el subtotal que calculo el servidor y
+     * congela el recargo de cada una.
+     *
+     * @param  array<int, array{payment_method_id:int, amount:float, reference?:?string}>  $payments
+     * @return array{0: array<int, array<string, mixed>>, 1: float}
+     *
+     * @throws ValidationException
+     */
+    private function resolvePayments(array $payments, float $subtotal): array
+    {
+        $methods = PaymentMethod::query()
+            ->whereIn('id', array_unique(array_map(fn (array $p): int => (int) $p['payment_method_id'], $payments)))
+            ->get()->keyBy('id');
+
+        $paid = 0.0;
+        $surchargeTotal = 0.0;
+        $data = [];
+
+        foreach ($payments as $payment) {
+            $method = $methods[(int) $payment['payment_method_id']];
+            $amount = round((float) $payment['amount'], 2);
+            $reference = trim((string) ($payment['reference'] ?? ''));
+
+            if ($method->reference_required && $reference === '') {
+                throw ValidationException::withMessages([
+                    'payments' => "El medio de pago {$method->name} exige el número de recibo.",
+                ]);
+            }
+
+            $surcharge = $method->surchargeOn($amount);
+            $paid = round($paid + $amount, 2);
+            $surchargeTotal = round($surchargeTotal + $surcharge, 2);
+
+            $data[] = [
+                'payment_method_id' => $method->id,
+                'amount' => $amount,
+                // El tipo y el valor se guardan junto al resultado: reimprimir
+                // la tirilla de una venta vieja tiene que poder explicar de
+                // donde salio el recargo, aunque la tasa ya haya cambiado.
+                'surcharge_type' => $method->surcharge_type?->value,
+                'surcharge_value' => $method->surcharge_type === null ? null : $method->surcharge_value,
+                'surcharge_amount' => $surcharge,
+                // Un recibo en un medio que no los pide es basura: se descarta
+                // en vez de guardarse donde nadie lo va a mirar.
+                'reference' => $method->collects_reference && $reference !== '' ? $reference : null,
+            ];
+        }
+
+        // El cliente dice cuanto cobro; el servidor decide cuanto vale la
+        // venta. Si un precio se movio mientras el POS estaba abierto los dos
+        // numeros dejan de coincidir, y un pago mal registrado que nadie nota
+        // hasta el arqueo es peor que un error visible.
+        if (abs($paid - $subtotal) >= 0.005) {
+            throw ValidationException::withMessages([
+                'payments' => 'El total de los pagos no coincide con el de la venta. Vuelve a abrir el cobro.',
+            ]);
+        }
+
+        return [$data, $surchargeTotal];
     }
 
     private function deductSupply(int $branchId, int $supplyId, float $amount, int $actorId, string $note): float

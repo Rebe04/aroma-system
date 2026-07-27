@@ -5,6 +5,7 @@ use App\Enums\Role;
 use App\Models\Branch;
 use App\Models\Category;
 use App\Models\InventoryItem;
+use App\Models\PaymentMethod;
 use App\Models\Perfume;
 use App\Models\Sale;
 use App\Models\Setting;
@@ -104,9 +105,11 @@ it('registers a sale against the open shift and deducts stock', function () {
     $container = Supply::factory()->container(100, 0)->create();
     InventoryItem::factory()->create(['branch_id' => $branch->id, 'perfume_id' => $perfume->id, 'quantity_oz' => 5]);
     SupplyInventoryItem::factory()->create(['branch_id' => $branch->id, 'supply_id' => $container->id, 'quantity' => 10]);
+    $cash = PaymentMethod::where('name', 'Efectivo')->value('id');
 
     $this->actingAs($user)->post(route('sales.store'), [
         'items' => [['container_id' => $container->id, 'perfume_id' => $perfume->id, 'ounces' => 2, 'pheromone_drops' => 0]],
+        'payments' => [['payment_method_id' => $cash, 'amount' => 40]],
     ])->assertRedirect();
 
     expect(Sale::count())->toBe(1)
@@ -122,9 +125,11 @@ it('never blocks a sale on insufficient stock, and reports the shortage in the f
     $container = Supply::factory()->container(100, 0)->create();
     InventoryItem::factory()->create(['branch_id' => $branch->id, 'perfume_id' => $perfume->id, 'quantity_oz' => 1]);
     SupplyInventoryItem::factory()->create(['branch_id' => $branch->id, 'supply_id' => $container->id, 'quantity' => 10]);
+    $cash = PaymentMethod::where('name', 'Efectivo')->value('id');
 
     $response = $this->actingAs($user)->post(route('sales.store'), [
         'items' => [['container_id' => $container->id, 'perfume_id' => $perfume->id, 'ounces' => 5, 'pheromone_drops' => 0]],
+        'payments' => [['payment_method_id' => $cash, 'amount' => 100]],
     ]);
 
     $response->assertRedirect();
@@ -137,6 +142,7 @@ it('forbids a sale without an open shift', function () {
     $user = User::factory()->create(['role' => Role::Vendedor, 'branch_id' => Branch::factory()->create()->id]);
     $this->actingAs($user)->post(route('sales.store'), [
         'items' => [['container_id' => 1, 'perfume_id' => 1, 'ounces' => 2, 'pheromone_drops' => 0]],
+        'payments' => [['payment_method_id' => 1, 'amount' => 1]],
     ])->assertForbidden();
 });
 
@@ -144,8 +150,10 @@ it('rejects an empty cart', function () {
     $user = User::factory()->create(['role' => Role::Vendedor, 'branch_id' => Branch::factory()->create()->id]);
     app(OpenShift::class)->handle($user, 1000);
 
-    $this->actingAs($user)->post(route('sales.store'), ['items' => []])
-        ->assertSessionHasErrors(['items' => 'Agrega al menos un ítem a la venta.']);
+    $this->actingAs($user)->post(route('sales.store'), [
+        'items' => [],
+        'payments' => [['payment_method_id' => 1, 'amount' => 1]],
+    ])->assertSessionHasErrors(['items' => 'Agrega al menos un ítem a la venta.']);
     expect(Sale::count())->toBe(0);
 });
 
@@ -159,6 +167,7 @@ it('rejects a line with zero ounces', function () {
 
     $this->actingAs($user)->post(route('sales.store'), [
         'items' => [['container_id' => $container->id, 'perfume_id' => $perfume->id, 'ounces' => 0, 'pheromone_drops' => 0]],
+        'payments' => [['payment_method_id' => 1, 'amount' => 1]],
     ])->assertSessionHasErrors(['items.0.ounces' => 'Ingresa una cantidad de onzas mayor a cero.']);
     expect(Sale::count())->toBe(0);
 });
@@ -175,6 +184,7 @@ it('rejects a cart with more than 100 items', function () {
 
     $this->actingAs($user)->post(route('sales.store'), [
         'items' => array_fill(0, 101, $line),
+        'payments' => [['payment_method_id' => 1, 'amount' => 1]],
     ])->assertSessionHasErrors('items');
     expect(Sale::count())->toBe(0);
 });
@@ -188,5 +198,38 @@ it('rejects a line referencing an unknown perfume', function () {
     $this->actingAs($user)->post(route('sales.store'), [
         'items' => [['container_id' => $container->id, 'perfume_id' => 999999, 'ounces' => 2, 'pheromone_drops' => 0]],
     ])->assertSessionHasErrors(['items.0.perfume_id' => 'El perfume seleccionado no está disponible.']);
+    expect(Sale::count())->toBe(0);
+});
+
+it('rejects a sale with no payment', function () {
+    $branch = Branch::factory()->create();
+    $user = User::factory()->create(['role' => Role::Vendedor, 'branch_id' => $branch->id]);
+    app(OpenShift::class)->handle($user, 1000);
+    $category = Category::create(['name' => 'Diseñador', 'price_per_oz' => 20]);
+    $perfume = Perfume::factory()->create(['category_id' => $category->id]);
+    $container = Supply::factory()->container(100, 0)->create();
+
+    $this->actingAs($user)->post(route('sales.store'), [
+        'items' => [['container_id' => $container->id, 'perfume_id' => $perfume->id, 'ounces' => 2, 'pheromone_drops' => 0]],
+        'payments' => [],
+    ])->assertSessionHasErrors(['payments' => 'Elige al menos un medio de pago.']);
+
+    expect(Sale::count())->toBe(0);
+});
+
+it('rejects a payment with an inactive method', function () {
+    $branch = Branch::factory()->create();
+    $user = User::factory()->create(['role' => Role::Vendedor, 'branch_id' => $branch->id]);
+    app(OpenShift::class)->handle($user, 1000);
+    $category = Category::create(['name' => 'Diseñador', 'price_per_oz' => 20]);
+    $perfume = Perfume::factory()->create(['category_id' => $category->id]);
+    $container = Supply::factory()->container(100, 0)->create();
+    $disabled = PaymentMethod::factory()->create(['is_active' => false]);
+
+    $this->actingAs($user)->post(route('sales.store'), [
+        'items' => [['container_id' => $container->id, 'perfume_id' => $perfume->id, 'ounces' => 2, 'pheromone_drops' => 0]],
+        'payments' => [['payment_method_id' => $disabled->id, 'amount' => 40]],
+    ])->assertSessionHasErrors('payments.0.payment_method_id');
+
     expect(Sale::count())->toBe(0);
 });

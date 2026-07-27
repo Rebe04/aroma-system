@@ -132,7 +132,7 @@ it('shows live sales count and total for an open shift in the detail view', func
     // Register a sale
     $result = app(RegisterSale::class)->handle($user, [
         ['container_id' => $container->id, 'perfume_id' => $perfume->id, 'ounces' => 2, 'pheromone_drops' => 0],
-    ]);
+    ], cashPayment(40));
     $sale = $result['sale'];
 
     // View the shift detail and verify live sales are reflected

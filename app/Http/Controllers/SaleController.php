@@ -18,7 +18,13 @@ class SaleController extends Controller
             'pheromone_drops' => (int) $i['pheromone_drops'],
         ], $request->validated('items'));
 
-        $result = $register->handle($request->user(), $lines, OunceSource::Manual);
+        $payments = array_map(fn (array $p): array => [
+            'payment_method_id' => (int) $p['payment_method_id'],
+            'amount' => (float) $p['amount'],
+            'reference' => $p['reference'] ?? null,
+        ], $request->validated('payments'));
+
+        $result = $register->handle($request->user(), $lines, $payments, OunceSource::Manual);
 
         $message = "Venta {$result['sale']->uuid} registrada.";
         if ($result['shortages'] !== []) {
