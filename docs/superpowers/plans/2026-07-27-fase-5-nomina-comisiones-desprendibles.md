@@ -16,7 +16,7 @@ Estas reglas aplican a **todas** las tareas. No se repiten en cada una.
 
 - **Español de Colombia, tuteo, nunca voseo.** Todo el copy visible: etiquetas, mensajes de validación, títulos, mensajes flash.
 - **URLs en español, nombres de ruta en inglés.** `/nomina` → `payroll.index`. Igual que `medios-de-pago` → `payment-methods`.
-- **Rejillas con container queries, nunca con viewport.** Envuelve en `<div className="@container">` y usa `@md:`/`@2xl:`, no `sm:`/`lg:`. El sidebar de 17rem hace que los breakpoints de viewport mientan sobre el ancho real y recorten los montos. Mira `resources/js/pages/Shifts/Show.jsx` para el patrón ya aplicado.
+- **Rejillas con container queries, nunca con viewport.** Envuelve en `<div className="@container">` y usa `@md:`/`@2xl:`, no `sm:`/`lg:`. El sidebar de 17rem hace que los breakpoints de viewport mientan sobre el ancho real y recorten los montos. Mira `resources/js/Pages/Shifts/Show.jsx` para el patrón ya aplicado.
 - **JSX, no TSX.** El proyecto no usa TypeScript en el frontend.
 - **Atributos PHP para la configuración de Eloquent:** `#[Fillable([...])]` sobre la clase, `casts()` como método protegido. No uses las propiedades `$fillable` / `$casts`.
 - **Las Actions (`app/Actions`) son solo escritura.** Los cálculos de lectura viven en modelos (como `Shift::paymentBreakdown()`) o en `app/Support`.
@@ -54,10 +54,10 @@ Estas reglas aplican a **todas** las tareas. No se repiten en cada una.
 | `resources/views/pdf/pay-stub.blade.php` | Maqueta del desprendible | 12 |
 | `app/Exports/PayrollReportExport.php` + hojas | Informe en Excel | 13 |
 | `app/Http/Controllers/PayrollExportController.php` | Descarga del informe | 13 |
-| `resources/js/pages/Payroll/Compensation.jsx` | Formulario del esquema | 6 |
-| `resources/js/pages/Payroll/Index.jsx` | Nómina del ciclo | 7 |
+| `resources/js/Pages/Payroll/Compensation.jsx` | Formulario del esquema | 6 |
+| `resources/js/Pages/Payroll/Index.jsx` | Nómina del ciclo | 7 |
 | `resources/js/Components/PayrollPayDialog.jsx` | Diálogo de pago con ajuste | 8 |
-| `resources/js/pages/PayrollPayments/Index.jsx` | Historial | 10 |
+| `resources/js/Pages/PayrollPayments/Index.jsx` | Historial | 10 |
 | `resources/js/Components/EarningsWidget.jsx` | Widget del vendedor | 14 |
 
 ---
@@ -1704,7 +1704,7 @@ Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
 - Create: `app/Http/Requests/UpdateCompensationProfileRequest.php`
 - Create: `app/Actions/SaveCompensationProfile.php`
 - Create: `app/Http/Controllers/CompensationProfileController.php`
-- Create: `resources/js/pages/Payroll/Compensation.jsx`
+- Create: `resources/js/Pages/Payroll/Compensation.jsx`
 - Modify: `routes/web.php`
 - Test: `tests/Feature/CompensationProfileTest.php`
 
@@ -2131,7 +2131,7 @@ En `routes/web.php` agrega el import `use App\Http\Controllers\CompensationProfi
 
 - [x] **Step 6: Escribe la pantalla**
 
-`resources/js/pages/Payroll/Compensation.jsx`:
+`resources/js/Pages/Payroll/Compensation.jsx`:
 
 ```jsx
 import { useForm } from '@inertiajs/react';
@@ -2383,7 +2383,7 @@ Expected: PASS (12 pruebas).
 - [x] **Step 8: Commit**
 
 ```bash
-git add app/Http/Requests/UpdateCompensationProfileRequest.php app/Actions/SaveCompensationProfile.php app/Http/Controllers/CompensationProfileController.php resources/js/pages/Payroll/Compensation.jsx routes/web.php tests/Feature/CompensationProfileTest.php
+git add app/Http/Requests/UpdateCompensationProfileRequest.php app/Actions/SaveCompensationProfile.php app/Http/Controllers/CompensationProfileController.php resources/js/Pages/Payroll/Compensation.jsx routes/web.php tests/Feature/CompensationProfileTest.php
 git commit -m "feat: configura el esquema de pago de un vendedor
 
 Los topes se reemplazan en bloque, no se fusionan: el formulario manda
@@ -2400,8 +2400,8 @@ Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
 
 **Files:**
 - Create: `app/Http/Controllers/PayrollController.php`
-- Create: `resources/js/pages/Payroll/Index.jsx`
-- Modify: `routes/web.php`, `resources/js/Components/AppSidebar.jsx`
+- Create: `resources/js/Pages/Payroll/Index.jsx`
+- Modify: `routes/web.php`, `resources/js/Components/AppSidebar.jsx`, `tests/Pest.php`, `database/factories/PayrollPaymentFactory.php`
 - Test: `tests/Feature/PayrollScreenTest.php`
 
 **Interfaces:**
@@ -2411,7 +2411,52 @@ Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
   - Página Inertia `Payroll/Index` con props `cycle` (`{value, label, is_open}`), `cycleOptions`, `rows`, `pendingCycles`.
   - Cada fila de `rows`: `{id, name, branch, is_active, scheme, scheme_tone, sales_total, calculated, breakdown, status, payment}`. `status` es `'en_curso' | 'pendiente' | 'pagado' | 'sin_configurar'`.
 
-- [ ] **Step 1: Escribe la prueba**
+- [x] **Step 0: Prepara el terreno de pruebas**
+
+Esta pantalla es la primera que **cuenta vendedores**, y eso destapa dos trampas que hay que desarmar antes de escribir la prueba.
+
+**a) Vendedores fantasma.** `UserFactory` nace con `role => Vendedor`, así que cualquier `User::factory()` anidada siembra un vendedor de más que después aparece en la nómina y corre las filas de sitio. `PayrollPaymentFactory` lo hace dos veces. Cámbiala para que `paid_by_id` y `voided_by_id` creen **Admins**, que además es lo correcto: a la nómina la registra un administrador, no un vendedor.
+
+En `database/factories/PayrollPaymentFactory.php`, agrega el import `use App\Enums\Role;` y cambia esas dos líneas:
+
+```php
+            'paid_by_id' => User::factory()->state(['role' => Role::Admin]),
+```
+
+```php
+    public function voided(string $reason = 'Monto equivocado'): static
+    {
+        return $this->state(fn (): array => [
+            'voided_at' => now(),
+            // Admin y no el vendedor por defecto de UserFactory: quien anula
+            // es un administrador, y un Vendedor de mas ensucia toda prueba
+            // que cuente cuantos hay.
+            'voided_by_id' => User::factory()->state(['role' => Role::Admin]),
+            'void_reason' => $reason,
+        ]);
+    }
+```
+
+**b) Los montos pierden el tipo al viajar.** `AssertableInertia::fromTestResponse()` reconstruye la página con `json_decode(json_encode(...), true)` sin `JSON_PRESERVE_ZERO_FRACTION`, así que un float sin centavos como `15000000.0` vuelve como `int`. Como `where()` compara con `assertSame`, la aserción falla siempre. El flag está dentro del paquete: no hay gancho de aplicación que lo cambie, a diferencia del cast JSON de la Tarea 2.
+
+Lo que importa es el valor, no el tipo con el que sobrevivió al transporte. Agrega este helper al final de `tests/Pest.php`, junto a `cashPayment()`:
+
+```php
+/**
+ * Compara un monto de una prop de Inertia sin depender del tipo.
+ *
+ * AssertableInertia reconstruye la pagina con json_encode/json_decode sin
+ * JSON_PRESERVE_ZERO_FRACTION, asi que un float sin centavos (15000000.0)
+ * vuelve como int y where() lo compara con assertSame. La holgura de medio
+ * centavo es el mismo criterio que usa RegisterSale para cuadrar pagos.
+ */
+function money(float $expected): Closure
+{
+    return fn ($actual): bool => abs((float) $actual - $expected) < 0.005;
+}
+```
+
+- [x] **Step 1: Escribe la prueba**
 
 `tests/Feature/PayrollScreenTest.php`:
 
@@ -2424,12 +2469,31 @@ use App\Models\CommissionTier;
 use App\Models\CompensationProfile;
 use App\Models\PayrollPayment;
 use App\Models\Sale;
+use App\Models\Shift;
 use App\Models\User;
 
 beforeEach(function (): void {
     $this->admin = User::factory()->create(['role' => Role::Admin]);
     $this->travelTo('2026-08-05 15:00:00');
 });
+
+/**
+ * Una venta del vendedor en la fecha dada.
+ *
+ * Fija el turno al mismo vendedor a proposito: SaleFactory crea un
+ * Shift::factory() propio y UserFactory nace con rol Vendedor, asi que
+ * dejarlo por defecto sembraria un vendedor fantasma que despues aparece
+ * en la nomina y corre las filas de sitio.
+ */
+function sellerSale(User $seller, float $subtotal, string $createdAt): void
+{
+    Sale::factory()->create([
+        'user_id' => $seller->id,
+        'shift_id' => Shift::factory()->for($seller),
+        'subtotal' => $subtotal,
+        'created_at' => $createdAt,
+    ]);
+}
 
 it('opens on the last closed cycle, not the current month', function () {
     // Si hoy es 5 de agosto, lo que hay por pagar es julio.
@@ -2465,12 +2529,12 @@ it('calculates each seller row with their scheme', function () {
     CommissionTier::factory()->for($profile, 'profile')->create(['threshold_amount' => 10000000, 'reward_value' => 100000]);
     CommissionTier::factory()->for($profile, 'profile')->create(['threshold_amount' => 15000000, 'reward_value' => 150000]);
 
-    Sale::factory()->create(['user_id' => $seller->id, 'subtotal' => 15000000, 'created_at' => '2026-07-15 15:00:00']);
+    sellerSale($seller, 15000000, '2026-07-15 15:00:00');
 
     $this->actingAs($this->admin)->get(route('payroll.index'))
         ->assertInertia(fn ($page) => $page
-            ->where('rows.0.sales_total', 15000000.0)
-            ->where('rows.0.calculated', 1650000.0)
+            ->where('rows.0.sales_total', money(15000000))
+            ->where('rows.0.calculated', money(1650000))
             ->where('rows.0.status', 'pendiente')
             ->has('rows.0.breakdown', 3));
 });
@@ -2540,12 +2604,12 @@ it('forbids a seller', function () {
 });
 ```
 
-- [ ] **Step 2: Corre la prueba y verifica que falla**
+- [x] **Step 2: Corre la prueba y verifica que falla**
 
 Run: `php artisan test --filter=PayrollScreenTest`
 Expected: FAIL con `Route [payroll.index] not defined`.
 
-- [ ] **Step 3: Escribe el controlador**
+- [x] **Step 3: Escribe el controlador**
 
 `app/Http/Controllers/PayrollController.php`:
 
@@ -2731,9 +2795,9 @@ En `routes/web.php` agrega el import `use App\Http\Controllers\PayrollController
     Route::get('/nomina', [PayrollController::class, 'index'])->name('payroll.index');
 ```
 
-- [ ] **Step 4: Escribe la pantalla**
+- [x] **Step 4: Escribe la pantalla**
 
-`resources/js/pages/Payroll/Index.jsx`:
+`resources/js/Pages/Payroll/Index.jsx`:
 
 ```jsx
 import { Link, router } from '@inertiajs/react';
@@ -2875,7 +2939,7 @@ export default function Index({ cycle, cycleOptions, rows, pendingCycles }) {
 
 > El botón **Pagar** y el de **Desprendible** entran en las Tareas 8 y 12; por ahora la columna de acciones solo lleva *Configurar*.
 
-- [ ] **Step 5: Agrega la entrada al sidebar**
+- [x] **Step 5: Agrega la entrada al sidebar**
 
 En `resources/js/Components/AppSidebar.jsx`, suma `HandCoins` a los iconos importados de `lucide-react` y cambia el grupo Finanzas:
 
@@ -2895,7 +2959,7 @@ En `resources/js/Components/AppSidebar.jsx`, suma `HandCoins` a los iconos impor
                 )}
 ```
 
-- [ ] **Step 6: Restaura el breadcrumb de la Tarea 6**
+- [x] **Step 6: Restaura el breadcrumb de la Tarea 6**
 
 Si en la Tarea 6 dejaste el breadcrumb de `Payroll/Compensation.jsx` sin `href`, vuelve a ponerlo ahora que `payroll.index` existe:
 
@@ -2903,15 +2967,15 @@ Si en la Tarea 6 dejaste el breadcrumb de `Payroll/Compensation.jsx` sin `href`,
 breadcrumbs={[{ label: 'Finanzas' }, { label: 'Nómina', href: route('payroll.index') }, { label: seller.name }]}
 ```
 
-- [ ] **Step 7: Corre las pruebas**
+- [x] **Step 7: Corre las pruebas**
 
 Run: `php artisan test --filter="PayrollScreenTest|CompensationProfileTest"`
 Expected: PASS (11 + 12 pruebas).
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```bash
-git add app/Http/Controllers/PayrollController.php resources/js/pages/Payroll routes/web.php resources/js/Components/AppSidebar.jsx tests/Feature/PayrollScreenTest.php
+git add app/Http/Controllers/PayrollController.php resources/js/Pages/Payroll routes/web.php resources/js/Components/AppSidebar.jsx tests/Feature/PayrollScreenTest.php
 git commit -m "feat: agrega la pantalla de nomina por ciclo
 
 Abre en el ultimo ciclo cerrado y no en el mes en curso: si hoy es 5 de
@@ -2931,7 +2995,7 @@ Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
 - Create: `app/Http/Requests/StorePayrollPaymentRequest.php`
 - Create: `app/Http/Controllers/PayrollPaymentController.php`
 - Create: `resources/js/Components/PayrollPayDialog.jsx`
-- Modify: `routes/web.php`, `resources/js/pages/Payroll/Index.jsx`
+- Modify: `routes/web.php`, `resources/js/Pages/Payroll/Index.jsx`
 - Test: `tests/Feature/RegisterPayrollPaymentTest.php`
 
 **Interfaces:**
@@ -3440,7 +3504,7 @@ export default function PayrollPayDialog({ row, cycle, open, onOpenChange }) {
 
 - [ ] **Step 6: Enchufa el botón en la nómina**
 
-En `resources/js/pages/Payroll/Index.jsx`:
+En `resources/js/Pages/Payroll/Index.jsx`:
 
 1. Suma los imports:
 
@@ -3487,7 +3551,7 @@ Expected: PASS (11 pruebas).
 - [ ] **Step 8: Commit**
 
 ```bash
-git add app/Actions/RegisterPayrollPayment.php app/Http/Requests/StorePayrollPaymentRequest.php app/Http/Controllers/PayrollPaymentController.php resources/js/Components/PayrollPayDialog.jsx resources/js/pages/Payroll/Index.jsx routes/web.php tests/Feature/RegisterPayrollPaymentTest.php
+git add app/Actions/RegisterPayrollPayment.php app/Http/Requests/StorePayrollPaymentRequest.php app/Http/Controllers/PayrollPaymentController.php resources/js/Components/PayrollPayDialog.jsx resources/js/Pages/Payroll/Index.jsx routes/web.php tests/Feature/RegisterPayrollPaymentTest.php
 git commit -m "feat: liquida y congela el pago de un ciclo
 
 El servidor recalcula el monto y guarda el suyo: el navegador solo
@@ -3507,7 +3571,7 @@ Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
 - Create: `app/Http/Requests/VoidPayrollPaymentRequest.php`
 - Create: `app/Http/Controllers/PayrollPaymentVoidController.php`
 - Create: `resources/js/Components/PayrollVoidDialog.jsx`
-- Modify: `routes/web.php`, `resources/js/pages/Payroll/Index.jsx`
+- Modify: `routes/web.php`, `resources/js/Pages/Payroll/Index.jsx`
 - Test: `tests/Feature/VoidPayrollPaymentTest.php`
 
 **Interfaces:**
@@ -3759,7 +3823,7 @@ export default function PayrollVoidDialog({ payment, sellerName, open, onOpenCha
 
 - [ ] **Step 5: Enchufa el botón en la nómina**
 
-En `resources/js/pages/Payroll/Index.jsx`:
+En `resources/js/Pages/Payroll/Index.jsx`:
 
 1. Suma `import PayrollVoidDialog from '@/Components/PayrollVoidDialog';` y `Ban` a los iconos de `lucide-react`.
 2. Junto a `paying`, agrega `const [voiding, setVoiding] = useState(null);`
@@ -3799,7 +3863,7 @@ Expected: PASS (5 pruebas).
 - [ ] **Step 7: Commit**
 
 ```bash
-git add app/Actions/VoidPayrollPayment.php app/Http/Requests/VoidPayrollPaymentRequest.php app/Http/Controllers/PayrollPaymentVoidController.php resources/js/Components/PayrollVoidDialog.jsx resources/js/pages/Payroll/Index.jsx routes/web.php tests/Feature/VoidPayrollPaymentTest.php
+git add app/Actions/VoidPayrollPayment.php app/Http/Requests/VoidPayrollPaymentRequest.php app/Http/Controllers/PayrollPaymentVoidController.php resources/js/Components/PayrollVoidDialog.jsx resources/js/Pages/Payroll/Index.jsx routes/web.php tests/Feature/VoidPayrollPaymentTest.php
 git commit -m "feat: anula un pago sin borrarlo
 
 Un pago anulado conserva su fila, su folio y su desprendible: el papel
@@ -3814,7 +3878,7 @@ Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
 
 **Files:**
 - Modify: `app/Http/Controllers/PayrollPaymentController.php` (agrega `index`)
-- Create: `resources/js/pages/PayrollPayments/Index.jsx`
+- Create: `resources/js/Pages/PayrollPayments/Index.jsx`
 - Modify: `routes/web.php`, `resources/js/Components/AppSidebar.jsx`
 - Test: `tests/Feature/PayrollPaymentHistoryTest.php`
 
@@ -3899,7 +3963,7 @@ it('exposes the folio, the difference and the void reason', function () {
     $this->actingAs($this->admin)->get(route('payroll-payments.index', ['voided' => 1]))
         ->assertInertia(fn ($page) => $page
             ->where('payments.data.0.folio', $payment->folio())
-            ->where('payments.data.0.difference', -50000.0)
+            ->where('payments.data.0.difference', money(-50000))
             ->where('payments.data.0.note', 'Adelanto del 15')
             ->where('payments.data.0.void_reason', 'Monto equivocado'));
 });
@@ -4016,7 +4080,7 @@ En `routes/web.php` agrega la ruta **antes** de la de anulación:
 
 - [ ] **Step 4: Escribe la pantalla**
 
-`resources/js/pages/PayrollPayments/Index.jsx`:
+`resources/js/Pages/PayrollPayments/Index.jsx`:
 
 ```jsx
 import { router } from '@inertiajs/react';
@@ -4200,7 +4264,7 @@ Expected: PASS (7 pruebas).
 - [ ] **Step 7: Commit**
 
 ```bash
-git add app/Http/Controllers/PayrollPaymentController.php resources/js/pages/PayrollPayments routes/web.php resources/js/Components/AppSidebar.jsx tests/Feature/PayrollPaymentHistoryTest.php
+git add app/Http/Controllers/PayrollPaymentController.php resources/js/Pages/PayrollPayments routes/web.php resources/js/Components/AppSidebar.jsx tests/Feature/PayrollPaymentHistoryTest.php
 git commit -m "feat: agrega el historial de pagos con alcance por rol
 
 Un vendedor ve solo los suyos aunque mande ?seller=otro: el alcance se
@@ -4216,7 +4280,7 @@ Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
 
 **Files:**
 - Create: `app/Support/Branding.php`
-- Modify: `app/Http/Controllers/SettingController.php`, `app/Http/Requests/UpdateSettingRequest.php`, `resources/js/pages/Settings/Edit.jsx`
+- Modify: `app/Http/Controllers/SettingController.php`, `app/Http/Requests/UpdateSettingRequest.php`, `resources/js/Pages/Settings/Edit.jsx`
 - Test: `tests/Feature/BusinessSettingsTest.php`
 
 **Interfaces:**
@@ -4495,7 +4559,7 @@ La firma de `update()` no cambia: `UpdateSettingRequest` extiende `FormRequest`,
 
 - [ ] **Step 6: Amplía la pantalla de Ajustes**
 
-En `resources/js/pages/Settings/Edit.jsx`:
+En `resources/js/Pages/Settings/Edit.jsx`:
 
 1. Suma a los imports `import { Switch } from '@/Components/ui/switch';` y `import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';` (reemplaza el import de `Card` existente).
 2. Cambia la firma y el estado del formulario:
@@ -4610,7 +4674,7 @@ Expected: PASS. Las pruebas viejas de `SettingControllerTest` deben seguir pasan
 - [ ] **Step 8: Commit**
 
 ```bash
-git add app/Support/Branding.php app/Http/Controllers/SettingController.php app/Http/Requests/UpdateSettingRequest.php resources/js/pages/Settings/Edit.jsx tests/Feature/BusinessSettingsTest.php
+git add app/Support/Branding.php app/Http/Controllers/SettingController.php app/Http/Requests/UpdateSettingRequest.php resources/js/Pages/Settings/Edit.jsx tests/Feature/BusinessSettingsTest.php
 git commit -m "feat: agrega los datos del negocio a Ajustes
 
 El logo se lee del disco y se entrega como data URI: habilitar
@@ -4628,7 +4692,7 @@ Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
 **Files:**
 - Create: `app/Http/Controllers/PayStubController.php`
 - Create: `resources/views/pdf/pay-stub.blade.php`
-- Modify: `routes/web.php`, `resources/js/pages/PayrollPayments/Index.jsx`, `resources/js/pages/Payroll/Index.jsx`, `composer.json`
+- Modify: `routes/web.php`, `resources/js/Pages/PayrollPayments/Index.jsx`, `resources/js/Pages/Payroll/Index.jsx`, `composer.json`
 - Test: `tests/Feature/PayStubTest.php`
 
 **Interfaces:**
@@ -4906,7 +4970,7 @@ En `routes/web.php` agrega el import `use App\Http\Controllers\PayStubController
 
 - [ ] **Step 6: Agrega los enlaces de descarga**
 
-En `resources/js/pages/PayrollPayments/Index.jsx`:
+En `resources/js/Pages/PayrollPayments/Index.jsx`:
 
 1. Suma `FileDown` a los iconos y `import { Button } from '@/Components/ui/button';`.
 2. Agrega una columna al final del `<TableHeader>`:
@@ -4927,7 +4991,7 @@ En `resources/js/pages/PayrollPayments/Index.jsx`:
                                             </TableCell>
 ```
 
-En `resources/js/pages/Payroll/Index.jsx`, suma `FileDown` a los iconos y agrega en la celda de acciones, antes de *Anular*:
+En `resources/js/Pages/Payroll/Index.jsx`, suma `FileDown` a los iconos y agrega en la celda de acciones, antes de *Anular*:
 
 ```jsx
                                             {row.status === 'pagado' && (
@@ -4947,7 +5011,7 @@ Expected: PASS (6 pruebas).
 - [ ] **Step 8: Commit**
 
 ```bash
-git add composer.json composer.lock app/Http/Controllers/PayStubController.php resources/views/pdf routes/web.php resources/js/pages tests/Feature/PayStubTest.php
+git add composer.json composer.lock app/Http/Controllers/PayStubController.php resources/views/pdf routes/web.php resources/js/Pages tests/Feature/PayStubTest.php
 git commit -m "feat: genera el desprendible de pago en PDF
 
 dompdf en vez de Browsershot: es PHP puro y no exige Node ni Chromium
@@ -4964,7 +5028,7 @@ Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
 **Files:**
 - Create: `app/Exports/PayrollReportExport.php`, `app/Exports/PayrollSummarySheet.php`, `app/Exports/PayrollDetailSheet.php`, `app/Exports/SheetStyle.php`
 - Create: `app/Http/Controllers/PayrollExportController.php`
-- Modify: `routes/web.php`, `resources/js/pages/PayrollPayments/Index.jsx`, `composer.json`
+- Modify: `routes/web.php`, `resources/js/Pages/PayrollPayments/Index.jsx`, `composer.json`
 - Test: `tests/Feature/PayrollExportTest.php`
 
 **Interfaces:**
@@ -5435,7 +5499,7 @@ En `routes/web.php` agrega el import `use App\Http\Controllers\PayrollExportCont
 
 - [ ] **Step 6: Agrega el botón**
 
-En `resources/js/pages/PayrollPayments/Index.jsx`, suma `Sheet` a los iconos y pasa el botón al `PageHeader`:
+En `resources/js/Pages/PayrollPayments/Index.jsx`, suma `Sheet` a los iconos y pasa el botón al `PageHeader`:
 
 ```jsx
             <PageHeader
@@ -5461,7 +5525,7 @@ Expected: PASS (4 pruebas).
 - [ ] **Step 8: Commit**
 
 ```bash
-git add composer.json composer.lock app/Exports app/Http/Controllers/PayrollExportController.php routes/web.php resources/js/pages/PayrollPayments/Index.jsx tests/Feature/PayrollExportTest.php
+git add composer.json composer.lock app/Exports app/Http/Controllers/PayrollExportController.php routes/web.php resources/js/Pages/PayrollPayments/Index.jsx tests/Feature/PayrollExportTest.php
 git commit -m "feat: exporta el informe de nomina a Excel
 
 Dos hojas con encabezado de marca, panel congelado, moneda formateada y
@@ -5479,7 +5543,7 @@ Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
 **Files:**
 - Modify: `app/Http/Controllers/DashboardController.php`
 - Create: `resources/js/Components/EarningsWidget.jsx`
-- Modify: `resources/js/pages/Dashboard.jsx`
+- Modify: `resources/js/Pages/Dashboard.jsx`
 - Test: `tests/Feature/EarningsWidgetTest.php`
 
 **Interfaces:**
@@ -5518,8 +5582,8 @@ it('shows the seller what they have earned so far this cycle', function () {
     $this->actingAs($this->seller)->get(route('dashboard'))
         ->assertInertia(fn ($page) => $page
             ->where('earnings.cycle_label', 'Agosto 2026')
-            ->where('earnings.sales_total', 5000000.0)
-            ->where('earnings.total', 150000.0));
+            ->where('earnings.sales_total', money(5000000))
+            ->where('earnings.total', money(150000)));
 });
 
 it('sends null when the global switch is off', function () {
@@ -5558,7 +5622,7 @@ it('measures progress from the previous tier, not from zero', function () {
     // Va en 15M: alcanzo el tope de 10M y esta a mitad de camino del de 20M.
     $this->actingAs($this->seller)->get(route('dashboard'))
         ->assertInertia(fn ($page) => $page
-            ->where('earnings.next_tier.threshold', 20000000.0)
+            ->where('earnings.next_tier.threshold', money(20000000))
             ->where('earnings.next_tier.progress', 0.5));
 });
 
@@ -5583,7 +5647,7 @@ it('lists the closed cycles the seller is still owed', function () {
         ->assertInertia(fn ($page) => $page
             ->has('earnings.pending', 1)
             ->where('earnings.pending.0.cycle_label', 'Julio 2026')
-            ->where('earnings.pending.0.total', 30000.0));
+            ->where('earnings.pending.0.total', money(30000)));
 });
 ```
 
@@ -5819,7 +5883,7 @@ export default function EarningsWidget({ earnings, userName }) {
 
 - [ ] **Step 5: Enchúfalo en el Dashboard**
 
-En `resources/js/pages/Dashboard.jsx`, agrega `earnings` a las props del componente, importa el widget y reemplaza **todo** el bloque `if (stats === null) { … }` —la tarjeta que hoy dice que los módulos todavía no están disponibles— por:
+En `resources/js/Pages/Dashboard.jsx`, agrega `earnings` a las props del componente, importa el widget y reemplaza **todo** el bloque `if (stats === null) { … }` —la tarjeta que hoy dice que los módulos todavía no están disponibles— por:
 
 ```jsx
     // Un Vendedor recibe null en cada metrica global: no hay datos parciales
@@ -5860,7 +5924,7 @@ Expected: PASS. `DashboardTest` no debe romperse: para un Admin `earnings` sigue
 - [ ] **Step 7: Commit**
 
 ```bash
-git add app/Http/Controllers/DashboardController.php resources/js/Components/EarningsWidget.jsx resources/js/pages/Dashboard.jsx tests/Feature/EarningsWidgetTest.php
+git add app/Http/Controllers/DashboardController.php resources/js/Components/EarningsWidget.jsx resources/js/Pages/Dashboard.jsx tests/Feature/EarningsWidgetTest.php
 git commit -m "feat: muestra al vendedor lo que lleva ganado en el mes
 
 Se calcula al renderizar la pagina, sin refresco automatico. Cuando no

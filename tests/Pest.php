@@ -67,3 +67,16 @@ function cashPayment(float $amount): array
         'amount' => $amount,
     ]];
 }
+
+/**
+ * Compara un monto de una prop de Inertia sin depender del tipo.
+ *
+ * AssertableInertia reconstruye la pagina con json_encode/json_decode sin
+ * JSON_PRESERVE_ZERO_FRACTION, asi que un float sin centavos (15000000.0)
+ * vuelve como int y where() lo compara con assertSame. La holgura de medio
+ * centavo es el mismo criterio que usa RegisterSale para cuadrar pagos.
+ */
+function money(float $expected): Closure
+{
+    return fn ($actual): bool => abs((float) $actual - $expected) < 0.005;
+}

@@ -4,6 +4,7 @@ import {
     ClipboardList,
     Contact,
     CreditCard,
+    HandCoins,
     LayoutDashboard,
     Layers,
     PackagePlus,
@@ -142,11 +143,16 @@ export default function AppSidebar() {
                     </SidebarGroup>
                 )}
 
-                {can.viewExpenses && (
+                {(can.viewExpenses || can.viewPayroll) && (
                     <SidebarGroup>
                         <SidebarGroupLabel>Finanzas</SidebarGroupLabel>
                         <SidebarMenu>
-                            <NavLink href={route('expenses.index')} icon={Wallet} label="Gastos" active={isActive('/gastos')} />
+                            {can.viewExpenses && (
+                                <NavLink href={route('expenses.index')} icon={Wallet} label="Gastos" active={isActive('/gastos')} />
+                            )}
+                            {can.viewPayroll && (
+                                <NavLink href={route('payroll.index')} icon={HandCoins} label="Nómina" active={isActive('/nomina')} />
+                            )}
                         </SidebarMenu>
                     </SidebarGroup>
                 )}

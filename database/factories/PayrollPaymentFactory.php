@@ -3,6 +3,7 @@
 namespace Database\Factories;
 
 use App\Enums\CompensationType;
+use App\Enums\Role;
 use App\Models\PayrollPayment;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -30,7 +31,7 @@ class PayrollPaymentFactory extends Factory
             ],
             'note' => null,
             'paid_at' => now(),
-            'paid_by_id' => User::factory(),
+            'paid_by_id' => User::factory()->state(['role' => Role::Admin]),
         ];
     }
 
@@ -38,7 +39,10 @@ class PayrollPaymentFactory extends Factory
     {
         return $this->state(fn (): array => [
             'voided_at' => now(),
-            'voided_by_id' => User::factory(),
+            // Admin y no el vendedor por defecto de UserFactory: quien anula
+            // es un administrador, y un Vendedor de mas ensucia toda prueba
+            // que cuente cuantos hay.
+            'voided_by_id' => User::factory()->state(['role' => Role::Admin]),
             'void_reason' => $reason,
         ]);
     }

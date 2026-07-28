@@ -10,6 +10,7 @@ use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\InventoryLogController;
 use App\Http\Controllers\InventoryRestockController;
 use App\Http\Controllers\PaymentMethodController;
+use App\Http\Controllers\PayrollController;
 use App\Http\Controllers\PerfumeController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\ProfileController;
@@ -93,6 +94,8 @@ Route::middleware('auth')->group(function () {
         ->parameters(['gastos' => 'expense'])
         ->names('expenses')
         ->except(['show']);
+
+    Route::get('/nomina', [PayrollController::class, 'index'])->name('payroll.index');
 
     Route::get('/nomina/{user}/configuracion', [CompensationProfileController::class, 'edit'])->name('compensation.edit');
     // PUT y no PATCH como el resto del proyecto: reemplaza el perfil junto
