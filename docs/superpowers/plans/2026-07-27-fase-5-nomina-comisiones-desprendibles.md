@@ -1013,7 +1013,7 @@ Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
 - Produces: `Earnings::for(CompensationProfile $profile, float $salesTotal): array` con las claves `sales_total`, `base_salary`, `commission_total`, `total` (todas `float`) y `breakdown` (`array<int, array{concepto: string, detalle: ?string, monto: float}>`).
 - **Precondición:** `$profile` debe llegar con la relación `tiers` cargada (`->with('tiers')` o `setRelation`). `Earnings` no consulta la base de datos.
 
-- [ ] **Step 1: Escribe la prueba del cálculo**
+- [x] **Step 1: Escribe la prueba del cálculo**
 
 Es la prueba más importante de la fase: fija la aritmética del dinero. No toca la base de datos — los modelos se arman en memoria con `setRelation`, que es lo que prueba que la clase es pura.
 
@@ -1177,12 +1177,12 @@ it('keeps the breakdown adding up to the total', function () {
 });
 ```
 
-- [ ] **Step 2: Corre la prueba y verifica que falla**
+- [x] **Step 2: Corre la prueba y verifica que falla**
 
 Run: `php artisan test --filter=EarningsTest`
 Expected: FAIL con `Class "App\Support\Earnings" not found`.
 
-- [ ] **Step 3: Escribe `Earnings`**
+- [x] **Step 3: Escribe `Earnings`**
 
 `app/Support/Earnings.php`:
 
@@ -1302,12 +1302,12 @@ class Earnings
 }
 ```
 
-- [ ] **Step 4: Corre la prueba**
+- [x] **Step 4: Corre la prueba**
 
 Run: `php artisan test --filter=EarningsTest`
 Expected: PASS (9 pruebas).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add app/Support/Earnings.php tests/Unit/EarningsTest.php
