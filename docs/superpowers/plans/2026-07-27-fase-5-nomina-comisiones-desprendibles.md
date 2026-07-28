@@ -2911,6 +2911,3035 @@ Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
 
 ---
 
-<!-- PARTE 5 -->
+## Task 8: Registrar el pago
+
+**Files:**
+- Create: `app/Actions/RegisterPayrollPayment.php`
+- Create: `app/Http/Requests/StorePayrollPaymentRequest.php`
+- Create: `app/Http/Controllers/PayrollPaymentController.php`
+- Create: `resources/js/Components/PayrollPayDialog.jsx`
+- Modify: `routes/web.php`, `resources/js/pages/Payroll/Index.jsx`
+- Test: `tests/Feature/RegisterPayrollPaymentTest.php`
+
+**Interfaces:**
+- Consumes: `Earnings`, `PayCycle`, `Sale::subtotalsByUser`, `CompensationProfile`, `PayrollPayment`.
+- Produces:
+  - Ruta `payroll-payments.store` (`POST /nomina/{user}/pagar`), cuerpo `{cycle, paid_amount, note}`.
+  - `RegisterPayrollPayment::handle(User $actor, User $seller, string $cycle, float $paidAmount, ?string $note): PayrollPayment`.
+  - `PayrollPayDialog` — props `row`, `cycle`, `open`, `onOpenChange`.
+
+- [ ] **Step 1: Escribe la prueba**
+
+`tests/Feature/RegisterPayrollPaymentTest.php`:
+
+```php
+<?php
+
+use App\Enums\CommissionType;
+use App\Enums\CompensationType;
+use App\Enums\Role;
+use App\Models\CommissionTier;
+use App\Models\CompensationProfile;
+use App\Models\PayrollPayment;
+use App\Models\Sale;
+use App\Models\User;
+
+beforeEach(function (): void {
+    $this->travelTo('2026-08-05 15:00:00');
+    $this->admin = User::factory()->create(['role' => Role::Admin]);
+    $this->seller = User::factory()->create(['role' => Role::Vendedor]);
+});
+
+/** Salario fijo de 1.400.000 con topes acumulables de 10M/100k y 15M/150k. */
+function fixedScheme(User $seller): CompensationProfile
+{
+    $profile = CompensationProfile::factory()
+        ->fixed(1400000, CommissionType::Fixed)->for($seller)->create();
+
+    CommissionTier::factory()->for($profile, 'profile')->create(['threshold_amount' => 10000000, 'reward_value' => 100000]);
+    CommissionTier::factory()->for($profile, 'profile')->create(['threshold_amount' => 15000000, 'reward_value' => 150000]);
+
+    return $profile;
+}
+
+it('freezes the calculation when the payment is registered', function () {
+    fixedScheme($this->seller);
+    Sale::factory()->create(['user_id' => $this->seller->id, 'subtotal' => 15000000, 'created_at' => '2026-07-15 15:00:00']);
+
+    $this->actingAs($this->admin)
+        ->post(route('payroll-payments.store', $this->seller), [
+            'cycle' => '2026-07',
+            'paid_amount' => '1650000',
+        ])->assertRedirect();
+
+    $payment = PayrollPayment::sole();
+
+    expect($payment->compensation_type)->toBe(CompensationType::Fixed)
+        ->and((float) $payment->sales_total)->toBe(15000000.0)
+        ->and((float) $payment->base_salary)->toBe(1400000.0)
+        ->and((float) $payment->commission_total)->toBe(250000.0)
+        ->and((float) $payment->calculated_amount)->toBe(1650000.0)
+        ->and((float) $payment->paid_amount)->toBe(1650000.0)
+        ->and($payment->breakdown)->toHaveCount(3)
+        ->and($payment->paid_by_id)->toBe($this->admin->id)
+        ->and($payment->paid_at)->not->toBeNull();
+});
+
+it('ignores the amount the browser claims and recomputes it', function () {
+    fixedScheme($this->seller);
+    Sale::factory()->create(['user_id' => $this->seller->id, 'subtotal' => 15000000, 'created_at' => '2026-07-15 15:00:00']);
+
+    $this->actingAs($this->admin)
+        ->post(route('payroll-payments.store', $this->seller), [
+            'cycle' => '2026-07',
+            'calculated_amount' => '99999999',
+            'paid_amount' => '1650000',
+        ])->assertRedirect();
+
+    expect((float) PayrollPayment::sole()->calculated_amount)->toBe(1650000.0);
+});
+
+it('refuses to liquidate a cycle that has not closed', function () {
+    CompensationProfile::factory()->commission()->for($this->seller)->create();
+
+    $this->actingAs($this->admin)
+        ->post(route('payroll-payments.store', $this->seller), [
+            'cycle' => '2026-08',
+            'paid_amount' => '100000',
+        ])->assertSessionHasErrors('cycle');
+
+    expect(PayrollPayment::count())->toBe(0);
+});
+
+it('demands a justification when the amount differs', function () {
+    fixedScheme($this->seller);
+    Sale::factory()->create(['user_id' => $this->seller->id, 'subtotal' => 15000000, 'created_at' => '2026-07-15 15:00:00']);
+
+    $this->actingAs($this->admin)
+        ->post(route('payroll-payments.store', $this->seller), [
+            'cycle' => '2026-07',
+            'paid_amount' => '1600000',
+        ])->assertSessionHasErrors('note');
+
+    expect(PayrollPayment::count())->toBe(0);
+});
+
+it('records the adjustment in both directions with its justification', function () {
+    fixedScheme($this->seller);
+    Sale::factory()->create(['user_id' => $this->seller->id, 'subtotal' => 15000000, 'created_at' => '2026-07-15 15:00:00']);
+
+    $this->actingAs($this->admin)
+        ->post(route('payroll-payments.store', $this->seller), [
+            'cycle' => '2026-07',
+            'paid_amount' => '1600000',
+            'note' => 'Descuento por loción personal',
+        ])->assertRedirect();
+
+    $payment = PayrollPayment::sole();
+
+    expect($payment->difference())->toBe(-50000.0)
+        ->and($payment->note)->toBe('Descuento por loción personal');
+});
+
+it('accepts a payment equal to the calculation with no justification', function () {
+    CompensationProfile::factory()->commission(3)->for($this->seller)->create();
+    Sale::factory()->create(['user_id' => $this->seller->id, 'subtotal' => 10000000, 'created_at' => '2026-07-15 15:00:00']);
+
+    $this->actingAs($this->admin)
+        ->post(route('payroll-payments.store', $this->seller), [
+            'cycle' => '2026-07',
+            'paid_amount' => '300000',
+        ])->assertRedirect();
+
+    expect((float) PayrollPayment::sole()->paid_amount)->toBe(300000.0);
+});
+
+it('allows only one live payment per cycle', function () {
+    CompensationProfile::factory()->commission()->for($this->seller)->create();
+    PayrollPayment::factory()->create(['user_id' => $this->seller->id, 'cycle' => '2026-07']);
+
+    $this->actingAs($this->admin)
+        ->post(route('payroll-payments.store', $this->seller), [
+            'cycle' => '2026-07',
+            'paid_amount' => '0',
+        ])->assertSessionHasErrors('cycle');
+
+    expect(PayrollPayment::count())->toBe(1);
+});
+
+it('lets a voided cycle be paid again', function () {
+    CompensationProfile::factory()->commission()->for($this->seller)->create();
+    PayrollPayment::factory()->voided()->create(['user_id' => $this->seller->id, 'cycle' => '2026-07']);
+
+    $this->actingAs($this->admin)
+        ->post(route('payroll-payments.store', $this->seller), [
+            'cycle' => '2026-07',
+            'paid_amount' => '0',
+        ])->assertRedirect();
+
+    expect(PayrollPayment::live()->count())->toBe(1)
+        ->and(PayrollPayment::count())->toBe(2);
+});
+
+it('refuses to pay a seller with no scheme', function () {
+    $this->actingAs($this->admin)
+        ->post(route('payroll-payments.store', $this->seller), [
+            'cycle' => '2026-07',
+            'paid_amount' => '100000',
+        ])->assertSessionHasErrors('cycle');
+});
+
+it('does not change an old payment when the scheme changes later', function () {
+    $profile = fixedScheme($this->seller);
+    Sale::factory()->create(['user_id' => $this->seller->id, 'subtotal' => 15000000, 'created_at' => '2026-07-15 15:00:00']);
+
+    $this->actingAs($this->admin)
+        ->post(route('payroll-payments.store', $this->seller), ['cycle' => '2026-07', 'paid_amount' => '1650000']);
+
+    $profile->update(['base_salary' => 3000000]);
+    $profile->tiers()->delete();
+
+    expect((float) PayrollPayment::sole()->calculated_amount)->toBe(1650000.0)
+        ->and(PayrollPayment::sole()->breakdown)->toHaveCount(3);
+});
+
+it('forbids a seller from paying themselves', function () {
+    CompensationProfile::factory()->commission()->for($this->seller)->create();
+
+    $this->actingAs($this->seller)
+        ->post(route('payroll-payments.store', $this->seller), [
+            'cycle' => '2026-07',
+            'paid_amount' => '100000',
+        ])->assertForbidden();
+});
+```
+
+- [ ] **Step 2: Corre la prueba y verifica que falla**
+
+Run: `php artisan test --filter=RegisterPayrollPaymentTest`
+Expected: FAIL con `Route [payroll-payments.store] not defined`.
+
+- [ ] **Step 3: Escribe la Action**
+
+`app/Actions/RegisterPayrollPayment.php`:
+
+```php
+<?php
+
+namespace App\Actions;
+
+use App\Models\PayrollPayment;
+use App\Models\Sale;
+use App\Models\User;
+use App\Support\Earnings;
+use App\Support\PayCycle;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class RegisterPayrollPayment
+{
+    /**
+     * Liquida un ciclo cerrado y congela el resultado.
+     *
+     * El monto calculado nunca llega del navegador: se vuelve a computar
+     * aqui con el esquema vigente. Si alguien manipulara la cifra en
+     * pantalla, lo unico que lograria es una diferencia que exige
+     * justificacion.
+     *
+     * @throws ValidationException si el ciclo sigue abierto, el vendedor no
+     *                             tiene esquema, ya hay un pago vigente o
+     *                             falta la justificacion del ajuste.
+     */
+    public function handle(User $actor, User $seller, string $cycle, float $paidAmount, ?string $note): PayrollPayment
+    {
+        if (! PayCycle::isClosed($cycle)) {
+            throw ValidationException::withMessages([
+                'cycle' => 'Solo puedes liquidar un ciclo que ya cerró.',
+            ]);
+        }
+
+        $profile = $seller->compensationProfile()->with('tiers')->first();
+
+        if ($profile === null) {
+            throw ValidationException::withMessages([
+                'cycle' => 'Este vendedor todavía no tiene un esquema de pago configurado.',
+            ]);
+        }
+
+        $salesTotal = (float) (Sale::subtotalsByUser($cycle, $seller->id)->get($seller->id) ?? 0);
+        $earnings = Earnings::for($profile, $salesTotal);
+
+        $paid = round($paidAmount, 2);
+        $note = trim((string) $note);
+
+        // El medio centavo de holgura es el mismo criterio con el que
+        // RegisterSale compara los pagos contra el subtotal.
+        if (abs($paid - $earnings['total']) >= 0.005 && $note === '') {
+            throw ValidationException::withMessages([
+                'note' => 'Escribe por qué el monto pagado es distinto del calculado.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($actor, $seller, $cycle, $earnings, $profile, $paid, $note): PayrollPayment {
+            // La comprobacion va dentro de la transaccion: hacerla antes deja
+            // una ventana en la que dos pestanas abiertas pagan el mismo
+            // ciclo dos veces.
+            $taken = PayrollPayment::query()->live()
+                ->where('user_id', $seller->id)
+                ->where('cycle', $cycle)
+                ->lockForUpdate()
+                ->exists();
+
+            if ($taken) {
+                throw ValidationException::withMessages([
+                    'cycle' => 'Este ciclo ya tiene un pago registrado. Anúlalo si necesitas corregirlo.',
+                ]);
+            }
+
+            return PayrollPayment::create([
+                'user_id' => $seller->id,
+                'cycle' => $cycle,
+                'compensation_type' => $profile->type,
+                'sales_total' => $earnings['sales_total'],
+                'base_salary' => $earnings['base_salary'],
+                'commission_total' => $earnings['commission_total'],
+                'calculated_amount' => $earnings['total'],
+                'paid_amount' => $paid,
+                'breakdown' => $earnings['breakdown'],
+                'note' => $note === '' ? null : $note,
+                // La fecha la pone el servidor: una fecha de pago editable
+                // convierte el historial en algo que no sirve para probar
+                // cuando se pago.
+                'paid_at' => now(),
+                'paid_by_id' => $actor->id,
+            ]);
+        });
+    }
+}
+```
+
+- [ ] **Step 4: Escribe el Form Request y el controlador**
+
+`app/Http/Requests/StorePayrollPaymentRequest.php`:
+
+```php
+<?php
+
+namespace App\Http\Requests;
+
+use App\Models\PayrollPayment;
+use Illuminate\Foundation\Http\FormRequest;
+
+class StorePayrollPaymentRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return $this->user()->can('create', PayrollPayment::class);
+    }
+
+    public function rules(): array
+    {
+        return [
+            'cycle' => ['required', 'string', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/'],
+            // El techo es un guardia contra el cero de mas al escribir, no
+            // un limite de negocio.
+            'paid_amount' => ['required', 'numeric', 'gte:0', 'max:99999999.99', 'decimal:0,2'],
+            'note' => ['nullable', 'string', 'max:500'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'cycle.regex' => 'El ciclo no tiene un formato válido.',
+            'paid_amount.max' => 'Revisa el monto: parece tener un cero de más.',
+        ];
+    }
+}
+```
+
+`app/Http/Controllers/PayrollPaymentController.php`:
+
+```php
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Actions\RegisterPayrollPayment;
+use App\Enums\Role;
+use App\Http\Requests\StorePayrollPaymentRequest;
+use App\Models\User;
+use Illuminate\Http\RedirectResponse;
+
+class PayrollPaymentController extends Controller
+{
+    public function store(
+        StorePayrollPaymentRequest $request,
+        User $user,
+        RegisterPayrollPayment $action,
+    ): RedirectResponse {
+        abort_unless($user->role === Role::Vendedor, 404);
+
+        $data = $request->validated();
+
+        $payment = $action->handle(
+            $request->user(),
+            $user,
+            $data['cycle'],
+            (float) $data['paid_amount'],
+            $data['note'] ?? null,
+        );
+
+        return back()->with('success', "Pago registrado con folio {$payment->folio()}.");
+    }
+}
+```
+
+En `routes/web.php` agrega el import `use App\Http\Controllers\PayrollPaymentController;` y esta ruta después de las de `compensation`:
+
+```php
+    Route::post('/nomina/{user}/pagar', [PayrollPaymentController::class, 'store'])->name('payroll-payments.store');
+```
+
+- [ ] **Step 5: Escribe el diálogo**
+
+`resources/js/Components/PayrollPayDialog.jsx`:
+
+```jsx
+import { useForm } from '@inertiajs/react';
+import { useEffect } from 'react';
+import { Loader2 } from 'lucide-react';
+import { Button } from '@/Components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/Components/ui/dialog';
+import { Input } from '@/Components/ui/input';
+import { Label } from '@/Components/ui/label';
+import { Textarea } from '@/Components/ui/textarea';
+import { formatCurrency, round2 } from '@/lib/format';
+
+export default function PayrollPayDialog({ row, cycle, open, onOpenChange }) {
+    const form = useForm({ cycle: cycle.value, paid_amount: '', note: '' });
+    const { data, setData, processing, errors } = form;
+
+    // El monto arranca igual al calculado: el caso comun es confirmar sin
+    // tocar nada.
+    useEffect(() => {
+        if (open) {
+            form.setDefaults({ cycle: cycle.value, paid_amount: String(row.calculated), note: '' });
+            form.reset();
+            form.clearErrors();
+        }
+    }, [open, row.id, cycle.value]);
+
+    const difference = round2(Number(data.paid_amount || 0) - row.calculated);
+    const needsNote = difference !== 0;
+    const canSubmit = data.paid_amount !== '' && (!needsNote || data.note.trim() !== '');
+
+    const submit = (e) => {
+        e.preventDefault();
+        form.post(route('payroll-payments.store', row.id), {
+            preserveScroll: true,
+            onSuccess: () => onOpenChange(false),
+        });
+    };
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="sm:max-w-lg">
+                <DialogHeader>
+                    <DialogTitle>Pagar a {row.name} — {cycle.label}</DialogTitle>
+                    <DialogDescription>
+                        El monto sale de su esquema de pago y de lo que vendió en el ciclo.
+                    </DialogDescription>
+                </DialogHeader>
+
+                <form onSubmit={submit} className="space-y-4">
+                    <dl className="space-y-1.5 rounded-lg border p-4 text-sm">
+                        <div className="flex justify-between gap-4">
+                            <dt className="text-muted-foreground">Ventas del ciclo</dt>
+                            <dd className="tabular-nums">{formatCurrency(row.sales_total)}</dd>
+                        </div>
+                        {row.breakdown.map((line, index) => (
+                            <div key={index} className="flex justify-between gap-4">
+                                <dt className="text-muted-foreground">
+                                    {line.concepto}
+                                    {line.detalle && <span className="block text-xs">{line.detalle}</span>}
+                                </dt>
+                                <dd className="tabular-nums">{formatCurrency(line.monto)}</dd>
+                            </div>
+                        ))}
+                        <div className="flex justify-between gap-4 border-t pt-1.5 font-medium">
+                            <dt>Calculado</dt>
+                            <dd className="tabular-nums">{formatCurrency(row.calculated)}</dd>
+                        </div>
+                    </dl>
+
+                    <div className="space-y-2">
+                        <Label htmlFor="paid_amount">Monto a pagar</Label>
+                        <Input
+                            id="paid_amount"
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            inputMode="decimal"
+                            value={data.paid_amount}
+                            onChange={(e) => setData('paid_amount', e.target.value)}
+                            aria-invalid={Boolean(errors.paid_amount)}
+                        />
+                        {errors.paid_amount && <p role="alert" className="text-sm text-danger">{errors.paid_amount}</p>}
+                        {errors.cycle && <p role="alert" className="text-sm text-danger">{errors.cycle}</p>}
+                    </div>
+
+                    {needsNote && (
+                        <p className={`text-sm tabular-nums ${difference < 0 ? 'text-danger' : 'text-success'}`}>
+                            Diferencia {difference < 0 ? '−' : '+'} {formatCurrency(Math.abs(difference))}
+                        </p>
+                    )}
+
+                    <div className="space-y-2">
+                        <Label htmlFor="note">
+                            Justificación{needsNote ? '' : ' (opcional)'}
+                        </Label>
+                        <Textarea
+                            id="note"
+                            rows={2}
+                            maxLength={500}
+                            placeholder="Descuento por loción personal, adelanto del 15…"
+                            value={data.note}
+                            onChange={(e) => setData('note', e.target.value)}
+                            aria-invalid={Boolean(errors.note)}
+                        />
+                        {errors.note && <p role="alert" className="text-sm text-danger">{errors.note}</p>}
+                    </div>
+
+                    <DialogFooter>
+                        <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>
+                        <Button type="submit" disabled={processing || !canSubmit}>
+                            {processing && <Loader2 className="size-4 animate-spin" />}
+                            Marcar como pagado
+                        </Button>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
+    );
+}
+```
+
+- [ ] **Step 6: Enchufa el botón en la nómina**
+
+En `resources/js/pages/Payroll/Index.jsx`:
+
+1. Suma los imports:
+
+```jsx
+import { useState } from 'react';
+import { AlertTriangle, HandCoins, Settings2, Wallet } from 'lucide-react';
+import PayrollPayDialog from '@/Components/PayrollPayDialog';
+```
+
+2. Dentro del componente, antes del `return`:
+
+```jsx
+    const [paying, setPaying] = useState(null);
+```
+
+3. En la celda de acciones, antes del botón *Configurar*:
+
+```jsx
+                                            {row.status === 'pendiente' && (
+                                                <Button variant="ghost" size="sm" onClick={() => setPaying(row)}>
+                                                    <Wallet className="size-4" />Pagar
+                                                </Button>
+                                            )}
+```
+
+4. Justo antes de cerrar `</AppLayout>`:
+
+```jsx
+            {paying && (
+                <PayrollPayDialog
+                    open
+                    row={paying}
+                    cycle={cycle}
+                    onOpenChange={(next) => !next && setPaying(null)}
+                />
+            )}
+```
+
+- [ ] **Step 7: Corre la prueba**
+
+Run: `php artisan test --filter=RegisterPayrollPaymentTest`
+Expected: PASS (11 pruebas).
+
+- [ ] **Step 8: Commit**
+
+```bash
+git add app/Actions/RegisterPayrollPayment.php app/Http/Requests/StorePayrollPaymentRequest.php app/Http/Controllers/PayrollPaymentController.php resources/js/Components/PayrollPayDialog.jsx resources/js/pages/Payroll/Index.jsx routes/web.php tests/Feature/RegisterPayrollPaymentTest.php
+git commit -m "feat: liquida y congela el pago de un ciclo
+
+El servidor recalcula el monto y guarda el suyo: el navegador solo
+propone cuanto se paga de verdad. La comprobacion de pago unico va
+dentro de la transaccion, para que dos pestanas abiertas no liquiden el
+mismo ciclo dos veces.
+
+Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
+```
+
+---
+
+## Task 9: Anular el pago
+
+**Files:**
+- Create: `app/Actions/VoidPayrollPayment.php`
+- Create: `app/Http/Requests/VoidPayrollPaymentRequest.php`
+- Create: `app/Http/Controllers/PayrollPaymentVoidController.php`
+- Create: `resources/js/Components/PayrollVoidDialog.jsx`
+- Modify: `routes/web.php`, `resources/js/pages/Payroll/Index.jsx`
+- Test: `tests/Feature/VoidPayrollPaymentTest.php`
+
+**Interfaces:**
+- Consumes: `PayrollPayment`, `PayrollPaymentPolicy::void`.
+- Produces:
+  - Ruta `payroll-payments.void` (`PATCH /pagos/{payrollPayment}/anular`), cuerpo `{void_reason}`.
+  - `VoidPayrollPayment::handle(User $actor, PayrollPayment $payment, string $reason): PayrollPayment`.
+
+- [ ] **Step 1: Escribe la prueba**
+
+`tests/Feature/VoidPayrollPaymentTest.php`:
+
+```php
+<?php
+
+use App\Enums\Role;
+use App\Models\PayrollPayment;
+use App\Models\User;
+
+beforeEach(function (): void {
+    $this->admin = User::factory()->create(['role' => Role::Admin]);
+    $this->seller = User::factory()->create(['role' => Role::Vendedor]);
+    $this->payment = PayrollPayment::factory()->create(['user_id' => $this->seller->id, 'cycle' => '2026-07']);
+});
+
+it('voids a payment with its author, date and reason', function () {
+    $this->actingAs($this->admin)
+        ->patch(route('payroll-payments.void', $this->payment), [
+            'void_reason' => 'Le pagué de más por error',
+        ])->assertRedirect();
+
+    $payment = $this->payment->fresh();
+
+    expect($payment->isVoided())->toBeTrue()
+        ->and($payment->voided_by_id)->toBe($this->admin->id)
+        ->and($payment->void_reason)->toBe('Le pagué de más por error')
+        ->and($payment->voided_at)->not->toBeNull();
+});
+
+it('keeps the voided row in the table', function () {
+    // El papel viejo ya circulo: hay que poder mostrar que quedo sin efecto,
+    // no hacerlo desaparecer.
+    $this->actingAs($this->admin)
+        ->patch(route('payroll-payments.void', $this->payment), ['void_reason' => 'Error']);
+
+    expect(PayrollPayment::count())->toBe(1)
+        ->and(PayrollPayment::live()->count())->toBe(0);
+});
+
+it('demands a reason', function () {
+    $this->actingAs($this->admin)
+        ->patch(route('payroll-payments.void', $this->payment), ['void_reason' => ''])
+        ->assertSessionHasErrors('void_reason');
+
+    expect($this->payment->fresh()->isVoided())->toBeFalse();
+});
+
+it('refuses to void an already voided payment', function () {
+    $voided = PayrollPayment::factory()->voided()->create(['user_id' => $this->seller->id]);
+
+    $this->actingAs($this->admin)
+        ->patch(route('payroll-payments.void', $voided), ['void_reason' => 'Otra vez'])
+        ->assertSessionHasErrors('void_reason');
+});
+
+it('forbids a seller from voiding their own payment', function () {
+    $this->actingAs($this->seller)
+        ->patch(route('payroll-payments.void', $this->payment), ['void_reason' => 'No me alcanzó'])
+        ->assertForbidden();
+});
+```
+
+- [ ] **Step 2: Corre la prueba y verifica que falla**
+
+Run: `php artisan test --filter=VoidPayrollPaymentTest`
+Expected: FAIL con `Route [payroll-payments.void] not defined`.
+
+- [ ] **Step 3: Escribe la Action, el Request y el controlador**
+
+`app/Actions/VoidPayrollPayment.php`:
+
+```php
+<?php
+
+namespace App\Actions;
+
+use App\Models\PayrollPayment;
+use App\Models\User;
+use Illuminate\Validation\ValidationException;
+
+class VoidPayrollPayment
+{
+    /**
+     * Deja un pago sin efecto sin borrarlo.
+     *
+     * Corregir un pago equivocado se hace anulando y volviendo a pagar, no
+     * editando: el desprendible que ya circulo tiene que poder mostrarse
+     * como anulado en vez de cambiar de contenido a espaldas de quien lo
+     * recibio.
+     *
+     * @throws ValidationException si el pago ya estaba anulado.
+     */
+    public function handle(User $actor, PayrollPayment $payment, string $reason): PayrollPayment
+    {
+        if ($payment->isVoided()) {
+            throw ValidationException::withMessages([
+                'void_reason' => 'Este pago ya está anulado.',
+            ]);
+        }
+
+        $payment->update([
+            'voided_at' => now(),
+            'voided_by_id' => $actor->id,
+            'void_reason' => trim($reason),
+        ]);
+
+        return $payment;
+    }
+}
+```
+
+`app/Http/Requests/VoidPayrollPaymentRequest.php`:
+
+```php
+<?php
+
+namespace App\Http\Requests;
+
+use App\Models\PayrollPayment;
+use Illuminate\Foundation\Http\FormRequest;
+
+class VoidPayrollPaymentRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return $this->user()->can('void', $this->route('payrollPayment'));
+    }
+
+    public function rules(): array
+    {
+        return [
+            'void_reason' => ['required', 'string', 'max:500'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'void_reason.required' => 'Escribe por qué anulas este pago.',
+        ];
+    }
+}
+```
+
+`app/Http/Controllers/PayrollPaymentVoidController.php`:
+
+```php
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Actions\VoidPayrollPayment;
+use App\Http\Requests\VoidPayrollPaymentRequest;
+use App\Models\PayrollPayment;
+use Illuminate\Http\RedirectResponse;
+
+class PayrollPaymentVoidController extends Controller
+{
+    public function update(
+        VoidPayrollPaymentRequest $request,
+        PayrollPayment $payrollPayment,
+        VoidPayrollPayment $action,
+    ): RedirectResponse {
+        $action->handle($request->user(), $payrollPayment, $request->validated()['void_reason']);
+
+        return back()->with('success', "Pago {$payrollPayment->folio()} anulado.");
+    }
+}
+```
+
+En `routes/web.php` agrega el import `use App\Http\Controllers\PayrollPaymentVoidController;` y la ruta:
+
+```php
+    Route::patch('/pagos/{payrollPayment}/anular', [PayrollPaymentVoidController::class, 'update'])->name('payroll-payments.void');
+```
+
+- [ ] **Step 4: Escribe el diálogo**
+
+`resources/js/Components/PayrollVoidDialog.jsx`:
+
+```jsx
+import { useForm } from '@inertiajs/react';
+import { Loader2 } from 'lucide-react';
+import { Button } from '@/Components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/Components/ui/dialog';
+import { Label } from '@/Components/ui/label';
+import { Textarea } from '@/Components/ui/textarea';
+
+export default function PayrollVoidDialog({ payment, sellerName, open, onOpenChange }) {
+    const form = useForm({ void_reason: '' });
+    const { data, setData, processing, errors } = form;
+
+    const submit = (e) => {
+        e.preventDefault();
+        form.patch(route('payroll-payments.void', payment.id), {
+            preserveScroll: true,
+            onSuccess: () => onOpenChange(false),
+        });
+    };
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="sm:max-w-md">
+                <DialogHeader>
+                    <DialogTitle>¿Anular el pago {payment.folio}?</DialogTitle>
+                    <DialogDescription>
+                        El pago de {sellerName} queda sin efecto y el ciclo vuelve a estar pendiente.
+                        El desprendible se sigue pudiendo descargar, marcado como anulado.
+                    </DialogDescription>
+                </DialogHeader>
+
+                <form onSubmit={submit} className="space-y-4">
+                    <div className="space-y-2">
+                        <Label htmlFor="void_reason">Motivo</Label>
+                        <Textarea
+                            id="void_reason"
+                            rows={2}
+                            maxLength={500}
+                            value={data.void_reason}
+                            onChange={(e) => setData('void_reason', e.target.value)}
+                            aria-invalid={Boolean(errors.void_reason)}
+                        />
+                        {errors.void_reason && <p role="alert" className="text-sm text-danger">{errors.void_reason}</p>}
+                    </div>
+
+                    <DialogFooter>
+                        <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>
+                        <Button type="submit" variant="destructive" disabled={processing || data.void_reason.trim() === ''}>
+                            {processing && <Loader2 className="size-4 animate-spin" />}
+                            Anular pago
+                        </Button>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
+    );
+}
+```
+
+- [ ] **Step 5: Enchufa el botón en la nómina**
+
+En `resources/js/pages/Payroll/Index.jsx`:
+
+1. Suma `import PayrollVoidDialog from '@/Components/PayrollVoidDialog';` y `Ban` a los iconos de `lucide-react`.
+2. Junto a `paying`, agrega `const [voiding, setVoiding] = useState(null);`
+3. En la celda de acciones, después del botón *Pagar*:
+
+```jsx
+                                            {row.status === 'pagado' && (
+                                                <Button
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    className="text-danger focus:text-danger"
+                                                    onClick={() => setVoiding(row)}
+                                                >
+                                                    <Ban className="size-4" />Anular
+                                                </Button>
+                                            )}
+```
+
+4. Junto al otro diálogo:
+
+```jsx
+            {voiding && (
+                <PayrollVoidDialog
+                    open
+                    payment={voiding.payment}
+                    sellerName={voiding.name}
+                    onOpenChange={(next) => !next && setVoiding(null)}
+                />
+            )}
+```
+
+- [ ] **Step 6: Corre la prueba**
+
+Run: `php artisan test --filter=VoidPayrollPaymentTest`
+Expected: PASS (5 pruebas).
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add app/Actions/VoidPayrollPayment.php app/Http/Requests/VoidPayrollPaymentRequest.php app/Http/Controllers/PayrollPaymentVoidController.php resources/js/Components/PayrollVoidDialog.jsx resources/js/pages/Payroll/Index.jsx routes/web.php tests/Feature/VoidPayrollPaymentTest.php
+git commit -m "feat: anula un pago sin borrarlo
+
+Un pago anulado conserva su fila, su folio y su desprendible: el papel
+viejo ya circulo y hay que poder mostrar que quedo sin efecto.
+
+Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
+```
+
+---
+
+## Task 10: Historial de pagos
+
+**Files:**
+- Modify: `app/Http/Controllers/PayrollPaymentController.php` (agrega `index`)
+- Create: `resources/js/pages/PayrollPayments/Index.jsx`
+- Modify: `routes/web.php`, `resources/js/Components/AppSidebar.jsx`
+- Test: `tests/Feature/PayrollPaymentHistoryTest.php`
+
+**Interfaces:**
+- Consumes: `PayrollPayment`, `PayrollPaymentPolicy::viewAny`, `PayCycle::label`.
+- Produces:
+  - Ruta `payroll-payments.index` (`GET /pagos`), filtros `?seller=&from=&to=&voided=`.
+  - Página Inertia `PayrollPayments/Index` con props `payments` (paginado), `filters`, `sellers`, `isManager`.
+
+- [ ] **Step 1: Escribe la prueba**
+
+`tests/Feature/PayrollPaymentHistoryTest.php`:
+
+```php
+<?php
+
+use App\Enums\Role;
+use App\Models\PayrollPayment;
+use App\Models\User;
+
+beforeEach(function (): void {
+    $this->admin = User::factory()->create(['role' => Role::Admin]);
+    $this->ana = User::factory()->create(['role' => Role::Vendedor, 'name' => 'Ana']);
+    $this->juan = User::factory()->create(['role' => Role::Vendedor, 'name' => 'Juan']);
+});
+
+it('shows every payment to a manager', function () {
+    PayrollPayment::factory()->create(['user_id' => $this->ana->id]);
+    PayrollPayment::factory()->create(['user_id' => $this->juan->id]);
+
+    $this->actingAs($this->admin)->get(route('payroll-payments.index'))
+        ->assertInertia(fn ($page) => $page
+            ->component('PayrollPayments/Index')
+            ->where('isManager', true)
+            ->has('payments.data', 2));
+});
+
+it('shows a seller only their own payments', function () {
+    PayrollPayment::factory()->create(['user_id' => $this->ana->id]);
+    PayrollPayment::factory()->create(['user_id' => $this->juan->id]);
+
+    // El alcance lo decide el servidor con el rol, no un filtro que el
+    // navegador pueda cambiar: pedir el de otra persona no cambia nada.
+    $this->actingAs($this->ana)->get(route('payroll-payments.index', ['seller' => $this->juan->id]))
+        ->assertInertia(fn ($page) => $page
+            ->where('isManager', false)
+            ->has('payments.data', 1)
+            ->where('payments.data.0.seller', 'Ana'));
+});
+
+it('hides voided payments unless asked for them', function () {
+    PayrollPayment::factory()->create(['user_id' => $this->ana->id]);
+    PayrollPayment::factory()->voided()->create(['user_id' => $this->ana->id]);
+
+    $this->actingAs($this->admin)->get(route('payroll-payments.index'))
+        ->assertInertia(fn ($page) => $page->has('payments.data', 1));
+
+    $this->actingAs($this->admin)->get(route('payroll-payments.index', ['voided' => 1]))
+        ->assertInertia(fn ($page) => $page->has('payments.data', 2));
+});
+
+it('filters by seller and by cycle range', function () {
+    PayrollPayment::factory()->create(['user_id' => $this->ana->id, 'cycle' => '2026-05']);
+    PayrollPayment::factory()->create(['user_id' => $this->ana->id, 'cycle' => '2026-07']);
+    PayrollPayment::factory()->create(['user_id' => $this->juan->id, 'cycle' => '2026-07']);
+
+    $this->actingAs($this->admin)
+        ->get(route('payroll-payments.index', ['seller' => $this->ana->id, 'from' => '2026-06', 'to' => '2026-07']))
+        ->assertInertia(fn ($page) => $page
+            ->has('payments.data', 1)
+            ->where('payments.data.0.cycle', '2026-07'));
+});
+
+it('exposes the folio, the difference and the void reason', function () {
+    $payment = PayrollPayment::factory()->voided('Monto equivocado')->create([
+        'user_id' => $this->ana->id,
+        'calculated_amount' => 1650000,
+        'paid_amount' => 1600000,
+        'note' => 'Adelanto del 15',
+    ]);
+
+    $this->actingAs($this->admin)->get(route('payroll-payments.index', ['voided' => 1]))
+        ->assertInertia(fn ($page) => $page
+            ->where('payments.data.0.folio', $payment->folio())
+            ->where('payments.data.0.difference', -50000.0)
+            ->where('payments.data.0.note', 'Adelanto del 15')
+            ->where('payments.data.0.void_reason', 'Monto equivocado'));
+});
+
+it('rejects an inverted cycle range', function () {
+    $this->actingAs($this->admin)
+        ->get(route('payroll-payments.index', ['from' => '2026-07', 'to' => '2026-05']))
+        ->assertSessionHasErrors('to');
+});
+
+it('offers the seller filter only to a manager', function () {
+    $this->actingAs($this->admin)->get(route('payroll-payments.index'))
+        ->assertInertia(fn ($page) => $page->has('sellers', 2));
+
+    $this->actingAs($this->ana)->get(route('payroll-payments.index'))
+        ->assertInertia(fn ($page) => $page->has('sellers', 0));
+});
+```
+
+- [ ] **Step 2: Corre la prueba y verifica que falla**
+
+Run: `php artisan test --filter=PayrollPaymentHistoryTest`
+Expected: FAIL con `Route [payroll-payments.index] not defined`.
+
+- [ ] **Step 3: Agrega `index` al controlador**
+
+En `app/Http/Controllers/PayrollPaymentController.php` suma los imports:
+
+```php
+use App\Models\PayrollPayment;
+use App\Support\PayCycle;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
+```
+
+Y agrega el método `index` **antes** de `store`:
+
+```php
+    public function index(Request $request): Response
+    {
+        $this->authorize('viewAny', PayrollPayment::class);
+
+        $isManager = $request->user()->can('create', PayrollPayment::class);
+
+        $filters = $request->validate([
+            'seller' => ['nullable', 'integer'],
+            'from' => ['nullable', 'string', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/'],
+            // Un rango invertido devuelve un error de validacion en vez de
+            // una lista vacia sin explicacion, igual que los filtros de
+            // movimientos de Fase 4.
+            'to' => ['nullable', 'string', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/', 'gte:from'],
+            'voided' => ['nullable', 'boolean'],
+        ]);
+
+        $payments = PayrollPayment::query()
+            ->with(['user:id,name', 'paidBy:id,name'])
+            // El alcance lo decide el rol en el servidor. Un vendedor que
+            // mande ?seller=otro sigue viendo solo los suyos.
+            ->when(! $isManager, fn (Builder $query) => $query->where('user_id', $request->user()->id))
+            ->when($isManager && isset($filters['seller']), fn (Builder $query) => $query->where('user_id', $filters['seller']))
+            ->when(isset($filters['from']), fn (Builder $query) => $query->where('cycle', '>=', $filters['from']))
+            ->when(isset($filters['to']), fn (Builder $query) => $query->where('cycle', '<=', $filters['to']))
+            ->unless($filters['voided'] ?? false, fn (Builder $query) => $query->live())
+            ->orderByDesc('cycle')
+            ->orderByDesc('id')
+            ->paginate(20)
+            ->withQueryString()
+            ->through(fn (PayrollPayment $payment): array => [
+                'id' => $payment->id,
+                'folio' => $payment->folio(),
+                'seller' => $payment->user->name,
+                'cycle' => $payment->cycle,
+                'cycle_label' => PayCycle::label($payment->cycle),
+                'scheme' => $payment->compensation_type->label(),
+                'sales_total' => (float) $payment->sales_total,
+                'calculated_amount' => (float) $payment->calculated_amount,
+                'paid_amount' => (float) $payment->paid_amount,
+                'difference' => $payment->difference(),
+                'note' => $payment->note,
+                'is_voided' => $payment->isVoided(),
+                'void_reason' => $payment->void_reason,
+                'paid_at' => $payment->paid_at->toIso8601String(),
+                'paid_by' => $payment->paidBy?->name,
+            ]);
+
+        return Inertia::render('PayrollPayments/Index', [
+            'payments' => $payments,
+            'filters' => [
+                'seller' => $filters['seller'] ?? null,
+                'from' => $filters['from'] ?? '',
+                'to' => $filters['to'] ?? '',
+                'voided' => (bool) ($filters['voided'] ?? false),
+            ],
+            'isManager' => $isManager,
+            // Lista todos los vendedores, no solo los que tienen pagos: una
+            // lista que cambia con los datos hace imposible distinguir "a
+            // este no le he pagado" de "este no existe".
+            'sellers' => $isManager
+                ? User::query()->where('role', Role::Vendedor)->orderBy('name')
+                    ->get(['id', 'name'])
+                    ->map(fn (User $seller): array => ['value' => $seller->id, 'label' => $seller->name])
+                : [],
+        ]);
+    }
+```
+
+En `routes/web.php` agrega la ruta **antes** de la de anulación:
+
+```php
+    Route::get('/pagos', [PayrollPaymentController::class, 'index'])->name('payroll-payments.index');
+```
+
+- [ ] **Step 4: Escribe la pantalla**
+
+`resources/js/pages/PayrollPayments/Index.jsx`:
+
+```jsx
+import { router } from '@inertiajs/react';
+import { ReceiptText } from 'lucide-react';
+import AppLayout from '@/Layouts/AppLayout';
+import PageHeader from '@/Components/PageHeader';
+import EmptyState from '@/Components/EmptyState';
+import Pagination from '@/Components/DataTable/Pagination';
+import { Badge } from '@/Components/ui/badge';
+import { Card, CardContent } from '@/Components/ui/card';
+import { Input } from '@/Components/ui/input';
+import { Label } from '@/Components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/Components/ui/select';
+import { Switch } from '@/Components/ui/switch';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/Components/ui/table';
+import { formatCurrency, formatDate } from '@/lib/format';
+
+export default function Index({ payments, filters, sellers, isManager }) {
+    const navigate = (overrides) =>
+        router.get(route('payroll-payments.index'), { ...filters, ...overrides, page: 1 }, {
+            preserveState: true,
+            preserveScroll: true,
+            replace: true,
+            only: ['payments', 'filters'],
+        });
+
+    return (
+        <AppLayout
+            title={isManager ? 'Pagos' : 'Mis pagos'}
+            breadcrumbs={[{ label: 'Finanzas' }, { label: isManager ? 'Pagos' : 'Mis pagos' }]}
+        >
+            <PageHeader
+                title={isManager ? 'Pagos' : 'Mis pagos'}
+                description={isManager
+                    ? 'Todo lo que se le ha pagado a cada vendedor.'
+                    : 'Lo que has recibido, ciclo por ciclo.'}
+            />
+
+            <Card className="rounded-lg">
+                <CardContent className="flex flex-wrap items-end gap-3 p-6 pb-0">
+                    {isManager && (
+                        <div className="space-y-2">
+                            <Label htmlFor="seller">Vendedor</Label>
+                            <Select
+                                value={filters.seller ? String(filters.seller) : 'todos'}
+                                onValueChange={(value) => navigate({ seller: value === 'todos' ? null : value })}
+                            >
+                                <SelectTrigger id="seller" className="w-48"><SelectValue /></SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="todos">Todos los vendedores</SelectItem>
+                                    {sellers.map((seller) => (
+                                        <SelectItem key={seller.value} value={String(seller.value)}>{seller.label}</SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        </div>
+                    )}
+
+                    <div className="space-y-2">
+                        <Label htmlFor="from">Desde</Label>
+                        <Input
+                            id="from"
+                            type="month"
+                            className="w-40"
+                            value={filters.from}
+                            onChange={(e) => navigate({ from: e.target.value })}
+                        />
+                    </div>
+
+                    <div className="space-y-2">
+                        <Label htmlFor="to">Hasta</Label>
+                        <Input
+                            id="to"
+                            type="month"
+                            className="w-40"
+                            value={filters.to}
+                            onChange={(e) => navigate({ to: e.target.value })}
+                        />
+                    </div>
+
+                    <div className="flex items-center gap-2 pb-2">
+                        <Switch
+                            id="voided"
+                            checked={filters.voided}
+                            onCheckedChange={(checked) => navigate({ voided: checked ? 1 : null })}
+                        />
+                        <Label htmlFor="voided">Incluir anulados</Label>
+                    </div>
+                </CardContent>
+
+                {payments.data.length === 0 ? (
+                    <EmptyState
+                        icon={ReceiptText}
+                        title="No hay pagos que coincidan"
+                        description="Prueba con otros filtros."
+                    />
+                ) : (
+                    <>
+                        <div className="mt-4 overflow-x-auto">
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead>Folio</TableHead>
+                                        {isManager && <TableHead>Vendedor</TableHead>}
+                                        <TableHead>Ciclo</TableHead>
+                                        <TableHead>Esquema</TableHead>
+                                        <TableHead className="text-right">Ventas</TableHead>
+                                        <TableHead className="text-right">Calculado</TableHead>
+                                        <TableHead className="text-right">Pagado</TableHead>
+                                        <TableHead className="text-right">Diferencia</TableHead>
+                                        <TableHead>Fecha</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {payments.data.map((payment) => (
+                                        <TableRow key={payment.id} className={payment.is_voided ? 'opacity-60' : undefined}>
+                                            <TableCell className="font-mono text-xs">
+                                                <span className={payment.is_voided ? 'line-through' : undefined}>{payment.folio}</span>
+                                                {payment.is_voided && (
+                                                    <Badge variant="outline" className="ml-2 bg-danger-soft text-danger">Anulado</Badge>
+                                                )}
+                                            </TableCell>
+                                            {isManager && <TableCell>{payment.seller}</TableCell>}
+                                            <TableCell>{payment.cycle_label}</TableCell>
+                                            <TableCell className="text-muted-foreground">{payment.scheme}</TableCell>
+                                            <TableCell className="text-right tabular-nums">{formatCurrency(payment.sales_total)}</TableCell>
+                                            <TableCell className="text-right tabular-nums">{formatCurrency(payment.calculated_amount)}</TableCell>
+                                            <TableCell className="text-right font-medium tabular-nums">{formatCurrency(payment.paid_amount)}</TableCell>
+                                            <TableCell className={`text-right tabular-nums ${payment.difference < 0 ? 'text-danger' : payment.difference > 0 ? 'text-success' : 'text-muted-foreground'}`}>
+                                                {payment.difference === 0 ? '—' : formatCurrency(payment.difference)}
+                                                {payment.note && <span className="block text-xs text-muted-foreground">{payment.note}</span>}
+                                            </TableCell>
+                                            <TableCell className="text-muted-foreground">
+                                                {formatDate(payment.paid_at)}
+                                                {payment.is_voided && payment.void_reason && (
+                                                    <span className="block text-xs text-danger">Anulado: {payment.void_reason}</span>
+                                                )}
+                                            </TableCell>
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        </div>
+                        <Pagination meta={payments} />
+                    </>
+                )}
+            </Card>
+        </AppLayout>
+    );
+}
+```
+
+> La columna del desprendible y el botón *Exportar Excel* llegan en las Tareas 12 y 13.
+
+- [ ] **Step 5: Agrega la entrada al sidebar**
+
+En `resources/js/Components/AppSidebar.jsx`, suma `ReceiptText` a los iconos y agrega dentro del grupo Finanzas, después de *Nómina*:
+
+```jsx
+                            {can.viewPayrollPayments && (
+                                <NavLink
+                                    href={route('payroll-payments.index')}
+                                    icon={ReceiptText}
+                                    label={can.viewPayroll ? 'Pagos' : 'Mis pagos'}
+                                    active={isActive('/pagos')}
+                                />
+                            )}
+```
+
+Y cambia la condición del grupo para que un vendedor también lo vea:
+
+```jsx
+                {(can.viewExpenses || can.viewPayroll || can.viewPayrollPayments) && (
+```
+
+- [ ] **Step 6: Corre la prueba**
+
+Run: `php artisan test --filter=PayrollPaymentHistoryTest`
+Expected: PASS (7 pruebas).
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add app/Http/Controllers/PayrollPaymentController.php resources/js/pages/PayrollPayments routes/web.php resources/js/Components/AppSidebar.jsx tests/Feature/PayrollPaymentHistoryTest.php
+git commit -m "feat: agrega el historial de pagos con alcance por rol
+
+Un vendedor ve solo los suyos aunque mande ?seller=otro: el alcance se
+acota en el servidor y no con un filtro que el navegador controle. Los
+anulados salen tachados y con su motivo, no escondidos.
+
+Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
+```
+
+---
+
+## Task 11: Datos del negocio y visibilidad global en Ajustes
+
+**Files:**
+- Create: `app/Support/Branding.php`
+- Modify: `app/Http/Controllers/SettingController.php`, `app/Http/Requests/UpdateSettingRequest.php`, `resources/js/pages/Settings/Edit.jsx`
+- Test: `tests/Feature/BusinessSettingsTest.php`
+
+**Interfaces:**
+- Consumes: `Setting` (ya existe).
+- Produces:
+  - Claves de `Setting`: `business_name`, `business_nit`, `business_logo_path`, `show_earnings_widget`.
+  - `Branding::current(): array{name: string, nit: ?string, logo: ?string}` — `logo` ya viene como data URI.
+
+- [ ] **Step 1: Escribe la prueba**
+
+`tests/Feature/BusinessSettingsTest.php`:
+
+```php
+<?php
+
+use App\Enums\Role;
+use App\Models\Setting;
+use App\Models\User;
+use App\Support\Branding;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+
+// Setting::$memo es una cache estatica de vida de proceso que el rollback
+// de RefreshDatabase no toca. Este archivo escribe ajustes por el
+// controlador, asi que hay que limpiarla para no filtrar valores viejos a
+// la prueba que corra despues en el mismo proceso.
+afterEach(function (): void {
+    (new ReflectionProperty(Setting::class, 'memo'))->setValue(null, null);
+});
+
+beforeEach(function (): void {
+    Storage::fake('public');
+    $this->admin = User::factory()->create(['role' => Role::Admin]);
+});
+
+/** El payload minimo que el formulario de ajustes ya exigia antes de esta fase. */
+function settingsPayload(array $extra = []): array
+{
+    return [...['pheromone_price_per_drop' => 500], ...$extra];
+}
+
+it('saves the business name and nit', function () {
+    $this->actingAs($this->admin)
+        ->patch(route('settings.update'), settingsPayload([
+            'business_name' => 'Perfumería Aroma',
+            'business_nit' => '901.234.567-8',
+        ]))->assertRedirect();
+
+    expect(Setting::get('business_name'))->toBe('Perfumería Aroma')
+        ->and(Setting::get('business_nit'))->toBe('901.234.567-8');
+});
+
+it('stores an uploaded logo on the public disk', function () {
+    $this->actingAs($this->admin)
+        ->patch(route('settings.update'), settingsPayload([
+            'logo' => UploadedFile::fake()->image('logo.png', 200, 200),
+        ]))->assertRedirect();
+
+    $path = Setting::get('business_logo_path');
+
+    expect($path)->toStartWith('branding/');
+    Storage::disk('public')->assertExists($path);
+});
+
+it('deletes the old logo when it is replaced', function () {
+    $this->actingAs($this->admin)
+        ->patch(route('settings.update'), settingsPayload(['logo' => UploadedFile::fake()->image('uno.png')]));
+
+    $first = Setting::get('business_logo_path');
+    (new ReflectionProperty(Setting::class, 'memo'))->setValue(null, null);
+
+    $this->actingAs($this->admin)
+        ->patch(route('settings.update'), settingsPayload(['logo' => UploadedFile::fake()->image('dos.png')]));
+
+    Storage::disk('public')->assertMissing($first);
+    Storage::disk('public')->assertExists(Setting::get('business_logo_path'));
+});
+
+it('removes the logo when asked', function () {
+    $this->actingAs($this->admin)
+        ->patch(route('settings.update'), settingsPayload(['logo' => UploadedFile::fake()->image('logo.png')]));
+
+    $path = Setting::get('business_logo_path');
+    (new ReflectionProperty(Setting::class, 'memo'))->setValue(null, null);
+
+    $this->actingAs($this->admin)
+        ->patch(route('settings.update'), settingsPayload(['remove_logo' => true]));
+
+    Storage::disk('public')->assertMissing($path);
+    expect(Setting::get('business_logo_path'))->toBeNull();
+});
+
+it('rejects a webp logo', function () {
+    // Ni dompdf ni PhpSpreadsheet leen webp: aceptarlo dejaria un hueco en
+    // el desprendible sin explicacion visible.
+    $this->actingAs($this->admin)
+        ->patch(route('settings.update'), settingsPayload([
+            'logo' => UploadedFile::fake()->image('logo.webp'),
+        ]))->assertSessionHasErrors('logo');
+});
+
+it('saves the global earnings widget switch', function () {
+    $this->actingAs($this->admin)
+        ->patch(route('settings.update'), settingsPayload(['show_earnings_widget' => false]))
+        ->assertRedirect();
+
+    expect(Setting::get('show_earnings_widget'))->toBe('0');
+});
+
+it('returns the logo as a data uri', function () {
+    $this->actingAs($this->admin)
+        ->patch(route('settings.update'), settingsPayload([
+            'business_name' => 'Perfumería Aroma',
+            'logo' => UploadedFile::fake()->image('logo.png'),
+        ]));
+
+    (new ReflectionProperty(Setting::class, 'memo'))->setValue(null, null);
+    $branding = Branding::current();
+
+    expect($branding['name'])->toBe('Perfumería Aroma')
+        ->and($branding['logo'])->toStartWith('data:image/png;base64,');
+});
+
+it('falls back when nothing has been configured', function () {
+    $branding = Branding::current();
+
+    expect($branding['name'])->toBe('Aroma')
+        ->and($branding['nit'])->toBeNull()
+        ->and($branding['logo'])->toBeNull();
+});
+```
+
+- [ ] **Step 2: Corre la prueba y verifica que falla**
+
+Run: `php artisan test --filter=BusinessSettingsTest`
+Expected: FAIL — los ajustes nuevos no se guardan y `App\Support\Branding` no existe.
+
+- [ ] **Step 3: Escribe `Branding`**
+
+`app/Support/Branding.php`:
+
+```php
+<?php
+
+namespace App\Support;
+
+use App\Models\Setting;
+use Illuminate\Support\Facades\Storage;
+
+/**
+ * Los datos del negocio que van en los documentos que salen del sistema.
+ *
+ * No se congelan en cada pago, a diferencia del desglose: si cambia el NIT
+ * o el logo, reimprimir un desprendible viejo con los datos nuevos es lo
+ * correcto. Sigue siendo el mismo negocio, y lo que tiene que quedar fijo
+ * es la plata, no el membrete.
+ */
+class Branding
+{
+    /** @return array{name: string, nit: ?string, logo: ?string} */
+    public static function current(): array
+    {
+        return [
+            'name' => Setting::get('business_name') ?: 'Aroma',
+            'nit' => Setting::get('business_nit') ?: null,
+            'logo' => self::logoDataUri(),
+        ];
+    }
+
+    /**
+     * El logo incrustado en base64, leido del disco.
+     *
+     * dompdf no descarga imagenes remotas a menos que se le habilite
+     * isRemoteEnabled, y habilitarlo convertiria cualquier <img> de una
+     * plantilla en una peticion saliente del servidor. Leer el archivo
+     * evita esa superficie por completo y ademas funciona sin red.
+     */
+    private static function logoDataUri(): ?string
+    {
+        $path = Setting::get('business_logo_path');
+
+        if ($path === null || ! Storage::disk('public')->exists($path)) {
+            return null;
+        }
+
+        $mime = Storage::disk('public')->mimeType($path) ?: 'image/png';
+
+        return 'data:'.$mime.';base64,'.base64_encode(Storage::disk('public')->get($path));
+    }
+}
+```
+
+- [ ] **Step 4: Amplía el Form Request**
+
+En `app/Http/Requests/UpdateSettingRequest.php`, agrega estas reglas al arreglo que devuelve `rules()`:
+
+```php
+            'business_name' => ['nullable', 'string', 'max:100'],
+            'business_nit' => ['nullable', 'string', 'max:30'],
+            // Sin webp: ni dompdf ni PhpSpreadsheet lo leen, y aceptarlo
+            // dejaria un hueco en el desprendible sin explicacion visible.
+            // El limite es de 1 MB y no de 2 como en insumos porque este
+            // archivo se incrusta en cada PDF que se genere.
+            'logo' => ['nullable', 'image', 'mimes:jpg,jpeg,png', 'max:1024'],
+            'remove_logo' => ['boolean'],
+            'show_earnings_widget' => ['boolean'],
+```
+
+- [ ] **Step 5: Amplía el controlador de ajustes**
+
+En `app/Http/Controllers/SettingController.php` suma `use App\Support\Branding;`, `use Illuminate\Support\Facades\Storage;` y `use Illuminate\Http\Request;` si falta.
+
+En `edit()`, agrega estas claves al arreglo `'settings'`:
+
+```php
+                'business_name' => Setting::get('business_name', ''),
+                'business_nit' => Setting::get('business_nit', ''),
+                'show_earnings_widget' => Setting::get('show_earnings_widget', '1') === '1',
+```
+
+Y agrega esta prop al `Inertia::render`, junto a `alcoholOptions`:
+
+```php
+            'logoUrl' => Setting::get('business_logo_path') === null
+                ? null
+                : Storage::disk('public')->url(Setting::get('business_logo_path')),
+```
+
+En `update()`, después de las tres líneas de `Setting::set` que ya existen:
+
+```php
+        Setting::set('business_name', trim((string) ($data['business_name'] ?? '')) ?: null);
+        Setting::set('business_nit', trim((string) ($data['business_nit'] ?? '')) ?: null);
+        Setting::set('show_earnings_widget', ($data['show_earnings_widget'] ?? true) ? '1' : '0');
+
+        $this->saveLogo($request);
+```
+
+Y agrega el método privado al final de la clase:
+
+```php
+    /**
+     * Guarda, reemplaza o quita el logo del negocio.
+     *
+     * Reemplazarlo borra el archivo anterior, igual que hace
+     * SupplyController con las imagenes de insumos: dejarlo en el disco
+     * acumula archivos que ya nadie referencia.
+     */
+    private function saveLogo(Request $request): void
+    {
+        $current = Setting::get('business_logo_path');
+
+        if ($request->boolean('remove_logo')) {
+            if ($current !== null) {
+                Storage::disk('public')->delete($current);
+            }
+
+            Setting::set('business_logo_path', null);
+
+            return;
+        }
+
+        if (! $request->hasFile('logo')) {
+            return;
+        }
+
+        if ($current !== null) {
+            Storage::disk('public')->delete($current);
+        }
+
+        Setting::set('business_logo_path', $request->file('logo')->store('branding', 'public'));
+    }
+```
+
+La firma de `update()` no cambia: `UpdateSettingRequest` extiende `FormRequest`, que extiende `Request`, así que `$this->saveLogo($request)` recibe lo que necesita tal cual.
+
+- [ ] **Step 6: Amplía la pantalla de Ajustes**
+
+En `resources/js/pages/Settings/Edit.jsx`:
+
+1. Suma a los imports `import { Switch } from '@/Components/ui/switch';` y `import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';` (reemplaza el import de `Card` existente).
+2. Cambia la firma y el estado del formulario:
+
+```jsx
+export default function Edit({ settings, alcoholOptions, pheromoneOptions, logoUrl }) {
+    const form = useForm({
+        pheromone_price_per_drop: settings.pheromone_price_per_drop ?? '0',
+        alcohol_supply_id: settings.alcohol_supply_id ?? '',
+        pheromone_supply_id: settings.pheromone_supply_id ?? '',
+        business_name: settings.business_name ?? '',
+        business_nit: settings.business_nit ?? '',
+        show_earnings_widget: settings.show_earnings_widget ?? true,
+        logo: null,
+        remove_logo: false,
+    });
+```
+
+3. Cambia `submit` para enviar multipart. PHP no descompone el cuerpo de un `PATCH`, así que el envío va por `POST` con `_method` suplantado, que es como Inertia resuelve esto:
+
+```jsx
+    const submit = (e) => {
+        e.preventDefault();
+        form.transform((payload) => ({ ...payload, _method: 'patch' }))
+            .post(route('settings.update'), { preserveScroll: true, forceFormData: true });
+    };
+```
+
+4. Envuelve el formulario actual en una segunda tarjeta y agrega la de datos del negocio **antes** de ella, dentro del mismo `<form>`. La tarjeta nueva va primero en la página:
+
+```jsx
+                    <Card className="rounded-lg">
+                        <CardHeader><CardTitle>Datos del negocio</CardTitle></CardHeader>
+                        <CardContent className="space-y-6">
+                            <Field
+                                id="business_name"
+                                label="Nombre del negocio"
+                                error={errors.business_name}
+                                hint="Encabeza los desprendibles de pago y los informes."
+                            >
+                                <Input
+                                    id="business_name"
+                                    value={data.business_name}
+                                    maxLength={100}
+                                    onChange={(e) => setData('business_name', e.target.value)}
+                                />
+                            </Field>
+
+                            <Field id="business_nit" label="NIT" error={errors.business_nit}>
+                                <Input
+                                    id="business_nit"
+                                    value={data.business_nit}
+                                    maxLength={30}
+                                    onChange={(e) => setData('business_nit', e.target.value)}
+                                />
+                            </Field>
+
+                            <Field
+                                id="logo"
+                                label="Logo"
+                                error={errors.logo}
+                                hint="JPG o PNG, máximo 1 MB. No se admite WebP porque el generador de PDF no sabe leerlo."
+                            >
+                                <div className="flex flex-wrap items-center gap-3">
+                                    {logoUrl && !data.remove_logo && (
+                                        <img src={logoUrl} alt="Logo del negocio" className="size-14 rounded border object-contain" />
+                                    )}
+                                    <Input
+                                        id="logo"
+                                        type="file"
+                                        accept="image/jpeg,image/png"
+                                        className="max-w-xs"
+                                        onChange={(e) => setData('logo', e.target.files[0] ?? null)}
+                                    />
+                                    {logoUrl && (
+                                        <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                                            <input
+                                                type="checkbox"
+                                                checked={data.remove_logo}
+                                                onChange={(e) => setData('remove_logo', e.target.checked)}
+                                            />
+                                            Quitar logo
+                                        </label>
+                                    )}
+                                </div>
+                            </Field>
+
+                            <div className="flex items-center justify-between gap-4 rounded-lg border p-4">
+                                <div className="space-y-1">
+                                    <Label htmlFor="show_earnings_widget">Mostrar el widget de ganancias a los vendedores</Label>
+                                    <p className="text-xs text-muted-foreground">
+                                        Apagarlo lo oculta para todos. Cada vendedor tiene además su propio
+                                        interruptor en su esquema de pago. El historial de pagos recibidos se
+                                        les sigue mostrando siempre.
+                                    </p>
+                                </div>
+                                <Switch
+                                    id="show_earnings_widget"
+                                    checked={data.show_earnings_widget}
+                                    onCheckedChange={(checked) => setData('show_earnings_widget', checked)}
+                                />
+                            </div>
+                        </CardContent>
+                    </Card>
+```
+
+- [ ] **Step 7: Corre las pruebas**
+
+Run: `php artisan test --filter="BusinessSettingsTest|SettingControllerTest"`
+Expected: PASS. Las pruebas viejas de `SettingControllerTest` deben seguir pasando: los campos nuevos son opcionales.
+
+- [ ] **Step 8: Commit**
+
+```bash
+git add app/Support/Branding.php app/Http/Controllers/SettingController.php app/Http/Requests/UpdateSettingRequest.php resources/js/pages/Settings/Edit.jsx tests/Feature/BusinessSettingsTest.php
+git commit -m "feat: agrega los datos del negocio a Ajustes
+
+El logo se lee del disco y se entrega como data URI: habilitar
+isRemoteEnabled en dompdf convertiria cualquier <img> de una plantilla
+en una peticion saliente del servidor. Sin webp, que ni dompdf ni
+PhpSpreadsheet saben leer.
+
+Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
+```
+
+---
+
+## Task 12: Desprendible en PDF
+
+**Files:**
+- Create: `app/Http/Controllers/PayStubController.php`
+- Create: `resources/views/pdf/pay-stub.blade.php`
+- Modify: `routes/web.php`, `resources/js/pages/PayrollPayments/Index.jsx`, `resources/js/pages/Payroll/Index.jsx`, `composer.json`
+- Test: `tests/Feature/PayStubTest.php`
+
+**Interfaces:**
+- Consumes: `PayrollPayment`, `Branding::current()`, `PayCycle::label()`, `PayrollPaymentPolicy::view`.
+- Produces: ruta `payroll-payments.stub` (`GET /pagos/{payrollPayment}/desprendible`), respuesta `application/pdf`.
+
+- [ ] **Step 1: Instala dompdf**
+
+```bash
+composer require barryvdh/laravel-dompdf
+```
+
+Es PHP puro y no necesita nada instalado en el servidor. La alternativa de mejor tipografía (Browsershot) exige Node y Chromium en producción, un costo de despliegue que un desprendible de nómina no justifica. Se autodescubre: no hay que registrar el service provider.
+
+- [ ] **Step 2: Escribe la prueba**
+
+`tests/Feature/PayStubTest.php`:
+
+```php
+<?php
+
+use App\Enums\Role;
+use App\Models\PayrollPayment;
+use App\Models\Setting;
+use App\Models\User;
+
+afterEach(function (): void {
+    (new ReflectionProperty(Setting::class, 'memo'))->setValue(null, null);
+});
+
+beforeEach(function (): void {
+    $this->admin = User::factory()->create(['role' => Role::Admin]);
+    $this->seller = User::factory()->create(['role' => Role::Vendedor]);
+    $this->payment = PayrollPayment::factory()->create(['user_id' => $this->seller->id]);
+});
+
+it('serves the stub as a pdf', function () {
+    $response = $this->actingAs($this->admin)->get(route('payroll-payments.stub', $this->payment));
+
+    $response->assertOk();
+    expect($response->headers->get('content-type'))->toContain('application/pdf');
+});
+
+it('names the file after the folio', function () {
+    $this->actingAs($this->admin)->get(route('payroll-payments.stub', $this->payment))
+        ->assertHeader('content-disposition', "inline; filename=desprendible-{$this->payment->folio()}.pdf");
+});
+
+it('lets a seller download their own stub', function () {
+    $this->actingAs($this->seller)->get(route('payroll-payments.stub', $this->payment))->assertOk();
+});
+
+it('forbids a seller from downloading someone else stub', function () {
+    $other = User::factory()->create(['role' => Role::Vendedor]);
+
+    $this->actingAs($other)->get(route('payroll-payments.stub', $this->payment))->assertForbidden();
+});
+
+it('still serves a voided stub', function () {
+    // El papel viejo ya circulo: hay que poder mostrar que quedo sin efecto.
+    $voided = PayrollPayment::factory()->voided('Monto equivocado')->create(['user_id' => $this->seller->id]);
+
+    $this->actingAs($this->admin)->get(route('payroll-payments.stub', $voided))->assertOk();
+});
+
+it('renders the frozen breakdown and not a fresh calculation', function () {
+    $payment = PayrollPayment::factory()->create([
+        'user_id' => $this->seller->id,
+        'breakdown' => [['concepto' => 'Concepto congelado', 'detalle' => 'De marzo', 'monto' => 123456.0]],
+        'calculated_amount' => 123456,
+        'paid_amount' => 123456,
+    ]);
+
+    // Se comprueba sobre la vista, no sobre el binario del PDF: extraer
+    // texto de un PDF en una prueba es fragil y no aporta nada.
+    $html = view('pdf.pay-stub', [
+        'payment' => $payment->load('user', 'paidBy'),
+        'branding' => App\Support\Branding::current(),
+        'cycleLabel' => 'Marzo 2026',
+    ])->render();
+
+    expect($html)->toContain('Concepto congelado')
+        ->and($html)->toContain('De marzo');
+});
+```
+
+- [ ] **Step 3: Corre la prueba y verifica que falla**
+
+Run: `php artisan test --filter=PayStubTest`
+Expected: FAIL con `Route [payroll-payments.stub] not defined`.
+
+- [ ] **Step 4: Escribe la vista**
+
+`resources/views/pdf/pay-stub.blade.php`. dompdf no entiende flexbox ni grid: se maqueta con tablas y estilos en línea, que es lo natural para este documento.
+
+```blade
+@php
+    $difference = $payment->difference();
+    $money = fn (float $value): string => '$ '.number_format($value, 0, ',', '.');
+@endphp
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <title>Desprendible {{ $payment->folio() }}</title>
+    <style>
+        @page { margin: 1.5cm; }
+        body { font-family: DejaVu Sans, sans-serif; font-size: 11px; color: #1f2937; }
+        table { width: 100%; border-collapse: collapse; }
+        .head td { vertical-align: top; padding-bottom: 12px; }
+        .brand { font-size: 18px; font-weight: bold; }
+        .doc { text-align: right; }
+        .doc .kind { font-size: 12px; letter-spacing: 1px; color: #6b7280; }
+        .doc .folio { font-size: 16px; font-weight: bold; font-family: DejaVu Sans Mono, monospace; }
+        .rule { border-top: 2px solid #1f2937; height: 1px; }
+        .meta td { padding: 3px 0; }
+        .meta .k { color: #6b7280; width: 22%; }
+        .lines th { text-align: left; font-size: 9px; letter-spacing: 1px; color: #6b7280;
+                    border-bottom: 1px solid #d1d5db; padding: 6px 0; }
+        .lines td { padding: 5px 0; border-bottom: 1px solid #f3f4f6; }
+        .lines .amount { text-align: right; font-family: DejaVu Sans Mono, monospace; }
+        .lines .detail { display: block; font-size: 9px; color: #6b7280; }
+        .total td { padding-top: 10px; font-size: 15px; font-weight: bold; border-top: 2px solid #1f2937; }
+        .sign { margin-top: 50px; }
+        .sign td { padding-top: 26px; border-top: 1px solid #9ca3af; text-align: center;
+                   font-size: 9px; color: #6b7280; }
+        .foot { margin-top: 18px; font-size: 9px; color: #6b7280; }
+        .voided { position: absolute; top: 38%; left: 12%; font-size: 76px; font-weight: bold;
+                  color: #dc2626; opacity: 0.16; letter-spacing: 8px; }
+        .voided-note { margin-top: 10px; padding: 8px; border: 1px solid #dc2626;
+                       color: #dc2626; font-size: 10px; }
+    </style>
+</head>
+<body>
+    @if ($payment->isVoided())
+        {{-- Marca de agua sin rotar: dompdf no aplica transform de forma fiable. --}}
+        <div class="voided">ANULADO</div>
+    @endif
+
+    <table class="head">
+        <tr>
+            <td>
+                @if ($branding['logo'])
+                    <img src="{{ $branding['logo'] }}" alt="" style="height: 42px; margin-bottom: 6px;">
+                @endif
+                <div class="brand">{{ $branding['name'] }}</div>
+                @if ($branding['nit'])
+                    <div style="color: #6b7280;">NIT {{ $branding['nit'] }}</div>
+                @endif
+            </td>
+            <td class="doc">
+                <div class="kind">DESPRENDIBLE DE PAGO</div>
+                <div class="folio">{{ $payment->folio() }}</div>
+            </td>
+        </tr>
+    </table>
+
+    <div class="rule"></div>
+
+    <table class="meta">
+        <tr>
+            <td class="k">Empleado</td><td>{{ $payment->user->name }}</td>
+            <td class="k">Ciclo</td><td>{{ $cycleLabel }}</td>
+        </tr>
+        <tr>
+            <td class="k">Esquema</td><td>{{ $payment->compensation_type->label() }}</td>
+            <td class="k">Pagado</td><td>{{ $payment->paid_at->timezone(config('aroma.timezone'))->format('d/m/Y') }}</td>
+        </tr>
+    </table>
+
+    <table class="lines" style="margin-top: 14px;">
+        <thead>
+            <tr><th>CONCEPTO</th><th style="text-align: right;">VALOR</th></tr>
+        </thead>
+        <tbody>
+            @foreach ($payment->breakdown as $line)
+                <tr>
+                    <td>
+                        {{ $line['concepto'] }}
+                        @if ($line['detalle'])
+                            <span class="detail">{{ $line['detalle'] }}</span>
+                        @endif
+                    </td>
+                    <td class="amount">{{ $money((float) $line['monto']) }}</td>
+                </tr>
+            @endforeach
+            <tr>
+                <td style="text-align: right; font-weight: bold;">Calculado</td>
+                <td class="amount" style="font-weight: bold;">{{ $money((float) $payment->calculated_amount) }}</td>
+            </tr>
+            @if ($difference != 0.0)
+                <tr>
+                    <td>
+                        Ajuste
+                        @if ($payment->note)
+                            <span class="detail">{{ $payment->note }}</span>
+                        @endif
+                    </td>
+                    <td class="amount">{{ ($difference < 0 ? '− ' : '+ ').$money(abs($difference)) }}</td>
+                </tr>
+            @endif
+        </tbody>
+    </table>
+
+    <table class="total">
+        <tr>
+            <td>TOTAL PAGADO</td>
+            <td class="amount" style="text-align: right; font-family: DejaVu Sans Mono, monospace;">
+                {{ $money((float) $payment->paid_amount) }}
+            </td>
+        </tr>
+    </table>
+
+    <div class="foot">
+        Ventas del ciclo {{ $money((float) $payment->sales_total) }}
+        @if ($payment->paidBy)
+            · Registró: {{ $payment->paidBy->name }}
+        @endif
+    </div>
+
+    @if ($payment->isVoided())
+        <div class="voided-note">
+            <strong>Este desprendible quedó sin efecto.</strong>
+            Motivo: {{ $payment->void_reason }}.
+            Anulado el {{ $payment->voided_at->timezone(config('aroma.timezone'))->format('d/m/Y') }}.
+        </div>
+    @else
+        <table class="sign">
+            <tr><td style="width: 55%;">Firma del empleado</td><td style="width: 8%;"></td><td>Documento</td></tr>
+        </table>
+    @endif
+</body>
+</html>
+```
+
+- [ ] **Step 5: Escribe el controlador y la ruta**
+
+`app/Http/Controllers/PayStubController.php`:
+
+```php
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\PayrollPayment;
+use App\Support\Branding;
+use App\Support\PayCycle;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Http\Response;
+
+class PayStubController extends Controller
+{
+    public function show(PayrollPayment $payrollPayment): Response
+    {
+        $this->authorize('view', $payrollPayment);
+
+        // Se arma con el desglose congelado, no recalculando: reimprimir el
+        // desprendible de marzo en diciembre tiene que dar el mismo papel.
+        $pdf = Pdf::loadView('pdf.pay-stub', [
+            'payment' => $payrollPayment->load('user', 'paidBy'),
+            'branding' => Branding::current(),
+            'cycleLabel' => PayCycle::label($payrollPayment->cycle),
+        ]);
+
+        return $pdf->stream("desprendible-{$payrollPayment->folio()}.pdf");
+    }
+}
+```
+
+En `routes/web.php` agrega el import `use App\Http\Controllers\PayStubController;` y la ruta **antes** de la de anulación:
+
+```php
+    Route::get('/pagos/{payrollPayment}/desprendible', [PayStubController::class, 'show'])->name('payroll-payments.stub');
+```
+
+- [ ] **Step 6: Agrega los enlaces de descarga**
+
+En `resources/js/pages/PayrollPayments/Index.jsx`:
+
+1. Suma `FileDown` a los iconos y `import { Button } from '@/Components/ui/button';`.
+2. Agrega una columna al final del `<TableHeader>`:
+
+```jsx
+                                        <TableHead className="w-12"><span className="sr-only">Desprendible</span></TableHead>
+```
+
+3. Y su celda al final de cada `<TableRow>`:
+
+```jsx
+                                            <TableCell>
+                                                <Button variant="ghost" size="icon" asChild aria-label={`Descargar el desprendible ${payment.folio}`}>
+                                                    <a href={route('payroll-payments.stub', payment.id)} target="_blank" rel="noopener">
+                                                        <FileDown className="size-4" />
+                                                    </a>
+                                                </Button>
+                                            </TableCell>
+```
+
+En `resources/js/pages/Payroll/Index.jsx`, suma `FileDown` a los iconos y agrega en la celda de acciones, antes de *Anular*:
+
+```jsx
+                                            {row.status === 'pagado' && (
+                                                <Button variant="ghost" size="sm" asChild>
+                                                    <a href={route('payroll-payments.stub', row.payment.id)} target="_blank" rel="noopener">
+                                                        <FileDown className="size-4" />Desprendible
+                                                    </a>
+                                                </Button>
+                                            )}
+```
+
+- [ ] **Step 7: Corre la prueba**
+
+Run: `php artisan test --filter=PayStubTest`
+Expected: PASS (6 pruebas).
+
+- [ ] **Step 8: Commit**
+
+```bash
+git add composer.json composer.lock app/Http/Controllers/PayStubController.php resources/views/pdf routes/web.php resources/js/pages tests/Feature/PayStubTest.php
+git commit -m "feat: genera el desprendible de pago en PDF
+
+dompdf en vez de Browsershot: es PHP puro y no exige Node ni Chromium
+en el servidor. El papel se arma con el desglose congelado, asi que
+reimprimir el de marzo en diciembre da el mismo documento.
+
+Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
+```
+
+---
+
+## Task 13: Informe en Excel
+
+**Files:**
+- Create: `app/Exports/PayrollReportExport.php`, `app/Exports/PayrollSummarySheet.php`, `app/Exports/PayrollDetailSheet.php`, `app/Exports/SheetStyle.php`
+- Create: `app/Http/Controllers/PayrollExportController.php`
+- Modify: `routes/web.php`, `resources/js/pages/PayrollPayments/Index.jsx`, `composer.json`
+- Test: `tests/Feature/PayrollExportTest.php`
+
+**Interfaces:**
+- Consumes: `PayrollPayment`, `Branding::current()`, `PayCycle::label()`, `PayrollPaymentPolicy::export`.
+- Produces: ruta `payroll-payments.export` (`GET /pagos/exportar`), descarga `.xlsx` con los mismos filtros del historial.
+
+- [ ] **Step 1: Instala maatwebsite/excel**
+
+```bash
+composer require maatwebsite/excel
+```
+
+Arrastra PhpSpreadsheet, que exige las extensiones `ext-zip` y `ext-xml`. Vienen habilitadas en las instalaciones estándar de PHP 8.3; si `composer` se queja, habilítalas en `php.ini` antes de seguir.
+
+Es lo que permite cumplir el requisito de fondo —que el archivo no sea una tabla cruda— porque da anchos de columna, formato de moneda, celdas combinadas, filas alternadas, panel congelado y configuración de impresión.
+
+- [ ] **Step 2: Escribe la prueba**
+
+`tests/Feature/PayrollExportTest.php`:
+
+```php
+<?php
+
+use App\Enums\Role;
+use App\Exports\PayrollReportExport;
+use App\Models\PayrollPayment;
+use App\Models\User;
+use Maatwebsite\Excel\Facades\Excel;
+
+beforeEach(function (): void {
+    $this->admin = User::factory()->create(['role' => Role::Admin]);
+    $this->ana = User::factory()->create(['role' => Role::Vendedor, 'name' => 'Ana']);
+});
+
+it('downloads an xlsx file', function () {
+    PayrollPayment::factory()->create(['user_id' => $this->ana->id]);
+
+    Excel::fake();
+
+    $this->actingAs($this->admin)->get(route('payroll-payments.export'))->assertOk();
+
+    Excel::assertDownloaded('nomina.xlsx', fn (PayrollReportExport $export): bool => count($export->sheets()) === 2);
+});
+
+it('names the file after the filtered range', function () {
+    Excel::fake();
+
+    $this->actingAs($this->admin)
+        ->get(route('payroll-payments.export', ['from' => '2026-01', 'to' => '2026-07']))
+        ->assertOk();
+
+    Excel::assertDownloaded('nomina-2026-01_2026-07.xlsx');
+});
+
+it('respects the filters of the history screen', function () {
+    $juan = User::factory()->create(['role' => Role::Vendedor, 'name' => 'Juan']);
+    PayrollPayment::factory()->create(['user_id' => $this->ana->id, 'cycle' => '2026-07']);
+    PayrollPayment::factory()->create(['user_id' => $juan->id, 'cycle' => '2026-07']);
+
+    $export = new PayrollReportExport(
+        PayrollPayment::query()->live()->where('user_id', $this->ana->id)->with('user', 'paidBy')->get(),
+        ['range' => 'Todos los ciclos', 'generatedBy' => 'Admin', 'generatedAt' => '28/07/2026'],
+    );
+
+    // La hoja Detalle lleva un encabezado antes de las filas: una sola fila
+    // de datos significa una fila mas que el encabezado.
+    $detail = $export->sheets()[1]->array();
+
+    expect(collect($detail)->filter(fn (array $row): bool => ($row[1] ?? null) === 'Ana'))->toHaveCount(1)
+        ->and(collect($detail)->filter(fn (array $row): bool => ($row[1] ?? null) === 'Juan'))->toHaveCount(0);
+});
+
+it('forbids a seller from exporting', function () {
+    $this->actingAs($this->ana)->get(route('payroll-payments.export'))->assertForbidden();
+});
+```
+
+- [ ] **Step 3: Corre la prueba y verifica que falla**
+
+Run: `php artisan test --filter=PayrollExportTest`
+Expected: FAIL con `Route [payroll-payments.export] not defined`.
+
+- [ ] **Step 4: Escribe las hojas**
+
+`app/Exports/PayrollReportExport.php`:
+
+```php
+<?php
+
+namespace App\Exports;
+
+use Illuminate\Support\Collection;
+use Maatwebsite\Excel\Concerns\WithMultipleSheets;
+
+class PayrollReportExport implements WithMultipleSheets
+{
+    /**
+     * @param  Collection<int, \App\Models\PayrollPayment>  $payments
+     * @param  array{range: string, generatedBy: string, generatedAt: string}  $meta
+     */
+    public function __construct(
+        private readonly Collection $payments,
+        private readonly array $meta,
+    ) {}
+
+    /** @return array<int, object> */
+    public function sheets(): array
+    {
+        return [
+            new PayrollSummarySheet($this->payments, $this->meta),
+            new PayrollDetailSheet($this->payments, $this->meta),
+        ];
+    }
+}
+```
+
+`app/Exports/PayrollSummarySheet.php`:
+
+```php
+<?php
+
+namespace App\Exports;
+
+use App\Models\PayrollPayment;
+use App\Support\Branding;
+use Illuminate\Support\Collection;
+use Maatwebsite\Excel\Concerns\FromArray;
+use Maatwebsite\Excel\Concerns\WithColumnWidths;
+use Maatwebsite\Excel\Concerns\WithEvents;
+use Maatwebsite\Excel\Concerns\WithTitle;
+use Maatwebsite\Excel\Events\AfterSheet;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Worksheet\PageSetup;
+
+class PayrollSummarySheet implements FromArray, WithColumnWidths, WithEvents, WithTitle
+{
+    /** Fila en la que arranca el encabezado de la tabla; arriba va la portada. */
+    private const HEADER_ROW = 6;
+
+    /**
+     * @param  Collection<int, PayrollPayment>  $payments
+     * @param  array{range: string, generatedBy: string, generatedAt: string}  $meta
+     */
+    public function __construct(
+        private readonly Collection $payments,
+        private readonly array $meta,
+    ) {}
+
+    public function title(): string
+    {
+        return 'Resumen';
+    }
+
+    public function array(): array
+    {
+        $branding = Branding::current();
+
+        $rows = [
+            [$branding['name'], null, null, null, null, null, null],
+            [$branding['nit'] ? 'NIT '.$branding['nit'] : null, null, null, null, null, null, null],
+            ['Informe de nómina · '.$this->meta['range'], null, null, null, null, null, null],
+            ['Generado por '.$this->meta['generatedBy'].' el '.$this->meta['generatedAt'], null, null, null, null, null, null],
+            [null, null, null, null, null, null, null],
+            ['Vendedor', 'Ciclos pagados', 'Ventas', 'Salario base', 'Comisiones', 'Pagado', 'Diferencia'],
+        ];
+
+        $totals = [0, 0.0, 0.0, 0.0, 0.0, 0.0];
+
+        foreach ($this->payments->groupBy(fn (PayrollPayment $p): string => $p->user->name) as $name => $group) {
+            $row = [
+                $name,
+                $group->count(),
+                (float) $group->sum('sales_total'),
+                (float) $group->sum('base_salary'),
+                (float) $group->sum('commission_total'),
+                (float) $group->sum('paid_amount'),
+                round($group->sum(fn (PayrollPayment $p): float => $p->difference()), 2),
+            ];
+
+            $rows[] = $row;
+
+            foreach ([1, 2, 3, 4, 5, 6] as $i) {
+                $totals[$i - 1] += $row[$i];
+            }
+        }
+
+        $rows[] = ['Total', ...$totals];
+
+        return $rows;
+    }
+
+    public function columnWidths(): array
+    {
+        return ['A' => 30, 'B' => 15, 'C' => 18, 'D' => 16, 'E' => 16, 'F' => 16, 'G' => 15];
+    }
+
+    public function registerEvents(): array
+    {
+        return [
+            AfterSheet::class => function (AfterSheet $event): void {
+                $sheet = $event->sheet->getDelegate();
+                $last = $sheet->getHighestRow();
+
+                SheetStyle::apply($sheet, self::HEADER_ROW, $last, 'G', 'C');
+
+                // Portada.
+                $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(16);
+                $sheet->getStyle('A3')->getFont()->setBold(true);
+                $sheet->getStyle('A2:A4')->getFont()->getColor()->setRGB('6B7280');
+
+                // Fila de totales: negrita con borde superior.
+                $sheet->getStyle("A{$last}:G{$last}")->getFont()->setBold(true);
+                $sheet->getStyle("A{$last}:G{$last}")->getBorders()->getTop()->setBorderStyle('thin');
+                $sheet->getStyle("A{$last}:G{$last}")->getFill()
+                    ->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('F3F4F6');
+
+                $sheet->getPageSetup()->setOrientation(PageSetup::ORIENTATION_LANDSCAPE);
+            },
+        ];
+    }
+}
+```
+
+`app/Exports/PayrollDetailSheet.php`:
+
+```php
+<?php
+
+namespace App\Exports;
+
+use App\Models\PayrollPayment;
+use App\Support\PayCycle;
+use Illuminate\Support\Collection;
+use Maatwebsite\Excel\Concerns\FromArray;
+use Maatwebsite\Excel\Concerns\WithColumnWidths;
+use Maatwebsite\Excel\Concerns\WithEvents;
+use Maatwebsite\Excel\Concerns\WithTitle;
+use Maatwebsite\Excel\Events\AfterSheet;
+
+class PayrollDetailSheet implements FromArray, WithColumnWidths, WithEvents, WithTitle
+{
+    private const HEADER_ROW = 1;
+
+    /**
+     * @param  Collection<int, PayrollPayment>  $payments
+     * @param  array{range: string, generatedBy: string, generatedAt: string}  $meta
+     */
+    public function __construct(
+        private readonly Collection $payments,
+        private readonly array $meta,
+    ) {}
+
+    public function title(): string
+    {
+        return 'Detalle';
+    }
+
+    public function array(): array
+    {
+        $rows = [[
+            'Folio', 'Vendedor', 'Ciclo', 'Esquema', 'Ventas', 'Base', 'Comisión',
+            'Calculado', 'Pagado', 'Diferencia', 'Justificación', 'Estado', 'Registró', 'Fecha',
+        ]];
+
+        foreach ($this->payments as $payment) {
+            $rows[] = [
+                $payment->folio(),
+                $payment->user->name,
+                PayCycle::label($payment->cycle),
+                $payment->compensation_type->label(),
+                (float) $payment->sales_total,
+                (float) $payment->base_salary,
+                (float) $payment->commission_total,
+                (float) $payment->calculated_amount,
+                (float) $payment->paid_amount,
+                $payment->difference(),
+                $payment->note,
+                $payment->isVoided() ? 'Anulado: '.$payment->void_reason : 'Vigente',
+                $payment->paidBy?->name,
+                $payment->paid_at->timezone(config('aroma.timezone'))->format('d/m/Y'),
+            ];
+        }
+
+        return $rows;
+    }
+
+    public function columnWidths(): array
+    {
+        return [
+            'A' => 12, 'B' => 22, 'C' => 16, 'D' => 14, 'E' => 16, 'F' => 14, 'G' => 14,
+            'H' => 16, 'I' => 16, 'J' => 14, 'K' => 30, 'L' => 24, 'M' => 20, 'N' => 12,
+        ];
+    }
+
+    public function registerEvents(): array
+    {
+        return [
+            AfterSheet::class => function (AfterSheet $event): void {
+                $sheet = $event->sheet->getDelegate();
+
+                SheetStyle::apply($sheet, self::HEADER_ROW, $sheet->getHighestRow(), 'N', 'E');
+                $sheet->setAutoFilter('A1:N1');
+            },
+        ];
+    }
+}
+```
+
+`app/Exports/SheetStyle.php` — el estilo compartido, para no repetirlo en las dos hojas:
+
+```php
+<?php
+
+namespace App\Exports;
+
+use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Worksheet\PageSetup;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
+
+/**
+ * Lo que separa este archivo de una tabla cruda.
+ *
+ * El bloque de impresion es el que decide si el informe se comparte tal
+ * cual o hay que arreglarlo antes de imprimirlo.
+ */
+class SheetStyle
+{
+    private const HEADER_BG = '1F2937';
+    private const STRIPE_BG = 'F9FAFB';
+
+    /** Moneda colombiana sin centavos: los pesos no se manejan en fracciones. */
+    private const MONEY = '"$" #,##0';
+
+    /**
+     * @param  string  $lastColumn      ultima columna con datos, p. ej. 'N'
+     * @param  string  $firstMoneyColumn primera columna de montos, p. ej. 'E'
+     */
+    public static function apply(Worksheet $sheet, int $headerRow, int $lastRow, string $lastColumn, string $firstMoneyColumn): void
+    {
+        $sheet->getStyle("A{$headerRow}:{$lastColumn}{$headerRow}")->applyFromArray([
+            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => self::HEADER_BG]],
+        ]);
+
+        $sheet->getStyle("{$firstMoneyColumn}".($headerRow + 1).":{$lastColumn}{$lastRow}")
+            ->getNumberFormat()->setFormatCode(self::MONEY);
+
+        for ($row = $headerRow + 1; $row <= $lastRow; $row++) {
+            if ($row % 2 === 0) {
+                $sheet->getStyle("A{$row}:{$lastColumn}{$row}")->getFill()
+                    ->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB(self::STRIPE_BG);
+            }
+        }
+
+        // El panel se congela debajo del encabezado: al bajar por 200 pagos
+        // hay que seguir sabiendo que columna se esta mirando.
+        $sheet->freezePane('A'.($headerRow + 1));
+
+        $setup = $sheet->getPageSetup();
+        $setup->setOrientation(PageSetup::ORIENTATION_LANDSCAPE);
+        $setup->setFitToWidth(1);
+        $setup->setFitToHeight(0);
+        // El encabezado se repite en cada pagina impresa.
+        $setup->setRowsToRepeatAtTopByStartAndEnd($headerRow, $headerRow);
+
+        $margins = $sheet->getPageMargins();
+        $margins->setTop(0.4)->setBottom(0.4)->setLeft(0.4)->setRight(0.4);
+
+        $sheet->getHeaderFooter()->setOddFooter('&R Página &P de &N');
+    }
+}
+```
+
+> El color `1F2937` del encabezado es un gris oscuro neutro. Si quieres el color de marca del sistema, cambia la constante `HEADER_BG` — está en un solo sitio a propósito.
+
+- [ ] **Step 5: Escribe el controlador y la ruta**
+
+`app/Http/Controllers/PayrollExportController.php`:
+
+```php
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Exports\PayrollReportExport;
+use App\Models\PayrollPayment;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Maatwebsite\Excel\Facades\Excel;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+
+class PayrollExportController extends Controller
+{
+    public function show(Request $request): BinaryFileResponse
+    {
+        $this->authorize('export', PayrollPayment::class);
+
+        // Los mismos filtros que el historial: dos formularios de filtros son
+        // dos formularios que pueden discrepar.
+        $filters = $request->validate([
+            'seller' => ['nullable', 'integer'],
+            'from' => ['nullable', 'string', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/'],
+            'to' => ['nullable', 'string', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/', 'gte:from'],
+            'voided' => ['nullable', 'boolean'],
+        ]);
+
+        $payments = PayrollPayment::query()
+            ->with(['user:id,name', 'paidBy:id,name'])
+            ->when(isset($filters['seller']), fn (Builder $query) => $query->where('user_id', $filters['seller']))
+            ->when(isset($filters['from']), fn (Builder $query) => $query->where('cycle', '>=', $filters['from']))
+            ->when(isset($filters['to']), fn (Builder $query) => $query->where('cycle', '<=', $filters['to']))
+            ->unless($filters['voided'] ?? false, fn (Builder $query) => $query->live())
+            ->orderBy('cycle')
+            ->orderBy('user_id')
+            ->get();
+
+        $export = new PayrollReportExport($payments, [
+            'range' => $this->rangeLabel($filters),
+            'generatedBy' => $request->user()->name,
+            'generatedAt' => Carbon::now(config('aroma.timezone'))->format('d/m/Y'),
+        ]);
+
+        return Excel::download($export, $this->filename($filters, $payments->first()?->user->name));
+    }
+
+    /** @param array<string, mixed> $filters */
+    private function rangeLabel(array $filters): string
+    {
+        $from = $filters['from'] ?? null;
+        $to = $filters['to'] ?? null;
+
+        return match (true) {
+            $from !== null && $to !== null => "Ciclos {$from} a {$to}",
+            $from !== null => "Desde {$from}",
+            $to !== null => "Hasta {$to}",
+            default => 'Todos los ciclos',
+        };
+    }
+
+    /** @param array<string, mixed> $filters */
+    private function filename(array $filters, ?string $sellerName): string
+    {
+        $parts = ['nomina'];
+
+        if (isset($filters['seller']) && $sellerName !== null) {
+            $parts[] = str($sellerName)->slug()->value();
+        }
+
+        if (isset($filters['from']) && isset($filters['to'])) {
+            $parts[] = $filters['from'].'_'.$filters['to'];
+        } elseif (isset($filters['from'])) {
+            $parts[] = $filters['from'];
+        } elseif (isset($filters['to'])) {
+            $parts[] = $filters['to'];
+        }
+
+        return implode('-', $parts).'.xlsx';
+    }
+}
+```
+
+En `routes/web.php` agrega el import `use App\Http\Controllers\PayrollExportController;` y la ruta. Va **antes** de las rutas con parámetro: hoy no chocan, pero el orden deja el archivo a salvo de que alguien agregue después un `/pagos/{payrollPayment}`.
+
+```php
+    Route::get('/pagos/exportar', [PayrollExportController::class, 'show'])->name('payroll-payments.export');
+```
+
+- [ ] **Step 6: Agrega el botón**
+
+En `resources/js/pages/PayrollPayments/Index.jsx`, suma `Sheet` a los iconos y pasa el botón al `PageHeader`:
+
+```jsx
+            <PageHeader
+                title={isManager ? 'Pagos' : 'Mis pagos'}
+                description={isManager
+                    ? 'Todo lo que se le ha pagado a cada vendedor.'
+                    : 'Lo que has recibido, ciclo por ciclo.'}
+                action={isManager ? (
+                    <Button variant="outline" asChild>
+                        <a href={route('payroll-payments.export', filters)}>
+                            <Sheet className="size-4" />Exportar Excel
+                        </a>
+                    </Button>
+                ) : null}
+            />
+```
+
+- [ ] **Step 7: Corre la prueba**
+
+Run: `php artisan test --filter=PayrollExportTest`
+Expected: PASS (4 pruebas).
+
+- [ ] **Step 8: Commit**
+
+```bash
+git add composer.json composer.lock app/Exports app/Http/Controllers/PayrollExportController.php routes/web.php resources/js/pages/PayrollPayments/Index.jsx tests/Feature/PayrollExportTest.php
+git commit -m "feat: exporta el informe de nomina a Excel
+
+Dos hojas con encabezado de marca, panel congelado, moneda formateada y
+configuracion de impresion: horizontal, ajustado a una pagina de ancho
+y con el encabezado repitiendose en cada hoja. Toma los filtros que ya
+esten puestos en el historial.
+
+Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
+```
+
+---
+
+## Task 14: Widget del vendedor en el Dashboard
+
+**Files:**
+- Modify: `app/Http/Controllers/DashboardController.php`
+- Create: `resources/js/Components/EarningsWidget.jsx`
+- Modify: `resources/js/pages/Dashboard.jsx`
+- Test: `tests/Feature/EarningsWidgetTest.php`
+
+**Interfaces:**
+- Consumes: `Earnings`, `PayCycle`, `Sale::subtotalsByUser`, `Setting`, `CompensationProfile`, `PayrollPayment`.
+- Produces: prop `earnings` del Dashboard — `null`, o `{cycle_label, type, sales_total, base_salary, commission_total, total, breakdown, next_tier, pending}`.
+
+- [ ] **Step 1: Escribe la prueba**
+
+`tests/Feature/EarningsWidgetTest.php`:
+
+```php
+<?php
+
+use App\Enums\CommissionType;
+use App\Enums\Role;
+use App\Models\CommissionTier;
+use App\Models\CompensationProfile;
+use App\Models\PayrollPayment;
+use App\Models\Sale;
+use App\Models\Setting;
+use App\Models\User;
+
+afterEach(function (): void {
+    (new ReflectionProperty(Setting::class, 'memo'))->setValue(null, null);
+});
+
+beforeEach(function (): void {
+    $this->travelTo('2026-08-05 15:00:00');
+    $this->seller = User::factory()->create(['role' => Role::Vendedor]);
+});
+
+it('shows the seller what they have earned so far this cycle', function () {
+    CompensationProfile::factory()->commission(3)->for($this->seller)->create();
+    Sale::factory()->create(['user_id' => $this->seller->id, 'subtotal' => 5000000, 'created_at' => '2026-08-03 15:00:00']);
+
+    $this->actingAs($this->seller)->get(route('dashboard'))
+        ->assertInertia(fn ($page) => $page
+            ->where('earnings.cycle_label', 'Agosto 2026')
+            ->where('earnings.sales_total', 5000000.0)
+            ->where('earnings.total', 150000.0));
+});
+
+it('sends null when the global switch is off', function () {
+    Setting::set('show_earnings_widget', '0');
+    CompensationProfile::factory()->commission()->for($this->seller)->create();
+
+    $this->actingAs($this->seller)->get(route('dashboard'))
+        ->assertInertia(fn ($page) => $page->where('earnings', null));
+});
+
+it('sends null when the seller switch is off', function () {
+    CompensationProfile::factory()->commission()->hidden()->for($this->seller)->create();
+
+    // No manda los datos con una bandera de ocultar: lo que no se envia no
+    // se puede inspeccionar en las herramientas del navegador.
+    $this->actingAs($this->seller)->get(route('dashboard'))
+        ->assertInertia(fn ($page) => $page->where('earnings', null));
+});
+
+it('sends null for a seller with no scheme and for a manager', function () {
+    $this->actingAs($this->seller)->get(route('dashboard'))
+        ->assertInertia(fn ($page) => $page->where('earnings', null));
+
+    $admin = User::factory()->create(['role' => Role::Admin]);
+    $this->actingAs($admin)->get(route('dashboard'))
+        ->assertInertia(fn ($page) => $page->where('earnings', null));
+});
+
+it('measures progress from the previous tier, not from zero', function () {
+    $profile = CompensationProfile::factory()->fixed(1400000, CommissionType::Fixed)->for($this->seller)->create();
+    CommissionTier::factory()->for($profile, 'profile')->create(['threshold_amount' => 10000000, 'reward_value' => 100000]);
+    CommissionTier::factory()->for($profile, 'profile')->create(['threshold_amount' => 20000000, 'reward_value' => 200000]);
+
+    Sale::factory()->create(['user_id' => $this->seller->id, 'subtotal' => 15000000, 'created_at' => '2026-08-03 15:00:00']);
+
+    // Va en 15M: alcanzo el tope de 10M y esta a mitad de camino del de 20M.
+    $this->actingAs($this->seller)->get(route('dashboard'))
+        ->assertInertia(fn ($page) => $page
+            ->where('earnings.next_tier.threshold', 20000000.0)
+            ->where('earnings.next_tier.progress', 0.5));
+});
+
+it('has no next tier once every tier is reached', function () {
+    $profile = CompensationProfile::factory()->fixed(1400000, CommissionType::Fixed)->for($this->seller)->create();
+    CommissionTier::factory()->for($profile, 'profile')->create(['threshold_amount' => 1000000, 'reward_value' => 50000]);
+
+    Sale::factory()->create(['user_id' => $this->seller->id, 'subtotal' => 5000000, 'created_at' => '2026-08-03 15:00:00']);
+
+    $this->actingAs($this->seller)->get(route('dashboard'))
+        ->assertInertia(fn ($page) => $page->where('earnings.next_tier', null));
+});
+
+it('lists the closed cycles the seller is still owed', function () {
+    $profile = CompensationProfile::factory()->commission(3)->for($this->seller)->create();
+    $profile->forceFill(['created_at' => '2026-06-01 12:00:00'])->save();
+
+    Sale::factory()->create(['user_id' => $this->seller->id, 'subtotal' => 1000000, 'created_at' => '2026-07-10 15:00:00']);
+    PayrollPayment::factory()->create(['user_id' => $this->seller->id, 'cycle' => '2026-06']);
+
+    $this->actingAs($this->seller)->get(route('dashboard'))
+        ->assertInertia(fn ($page) => $page
+            ->has('earnings.pending', 1)
+            ->where('earnings.pending.0.cycle_label', 'Julio 2026')
+            ->where('earnings.pending.0.total', 30000.0));
+});
+```
+
+- [ ] **Step 2: Corre la prueba y verifica que falla**
+
+Run: `php artisan test --filter=EarningsWidgetTest`
+Expected: FAIL — el Dashboard todavía no manda la prop `earnings`.
+
+- [ ] **Step 3: Amplía `DashboardController`**
+
+Suma los imports:
+
+```php
+use App\Models\CompensationProfile;
+use App\Models\PayrollPayment;
+use App\Models\Sale;
+use App\Models\Setting;
+use App\Support\Earnings;
+use App\Support\PayCycle;
+```
+
+Agrega la prop en `index()`:
+
+```php
+            'earnings' => $this->earnings($request->user()),
+```
+
+Y estos métodos privados al final de la clase:
+
+```php
+    /**
+     * Lo que el vendedor lleva ganado en el ciclo en curso.
+     *
+     * Se calcula al renderizar la pagina: no hay refresco automatico.
+     *
+     * Devuelve null cuando no corresponde mostrarlo, en vez de mandar los
+     * datos con una bandera de ocultar: lo que no se envia no se puede
+     * inspeccionar en las herramientas del navegador.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function earnings(User $user): ?array
+    {
+        if ($user->role !== Role::Vendedor || Setting::get('show_earnings_widget', '1') !== '1') {
+            return null;
+        }
+
+        $profile = $user->compensationProfile()->with('tiers')->first();
+
+        if ($profile === null || ! $profile->shows_widget) {
+            return null;
+        }
+
+        $cycle = PayCycle::current();
+        $salesTotal = (float) (Sale::subtotalsByUser($cycle, $user->id)->get($user->id) ?? 0);
+
+        return [
+            ...Earnings::for($profile, $salesTotal),
+            'cycle_label' => PayCycle::label($cycle),
+            'type' => $profile->type->value,
+            'next_tier' => $this->nextTier($profile, $salesTotal),
+            'pending' => $this->pendingForSeller($user, $profile),
+        ];
+    }
+
+    /**
+     * El proximo tope sin alcanzar y que tan cerca esta.
+     *
+     * El progreso se mide entre el tope anterior y el siguiente, no desde
+     * cero, para que la barra refleje lo que falta y no lo que ya se cobro.
+     *
+     * @return array{threshold: float, reward: float, progress: float}|null
+     */
+    private function nextTier(CompensationProfile $profile, float $salesTotal): ?array
+    {
+        $previous = 0.0;
+
+        foreach ($profile->tiers as $tier) {
+            $threshold = (float) $tier->threshold_amount;
+
+            if ($salesTotal < $threshold) {
+                $span = $threshold - $previous;
+
+                return [
+                    'threshold' => $threshold,
+                    'reward' => (float) $tier->reward_value,
+                    'progress' => $span <= 0 ? 1.0 : round(min(1, max(0, ($salesTotal - $previous) / $span)), 4),
+                ];
+            }
+
+            $previous = $threshold;
+        }
+
+        return null;
+    }
+
+    /**
+     * Ciclos cerrados que el vendedor todavia tiene sin cobrar, maximo tres.
+     *
+     * El monto es una estimacion con el esquema vigente: la cifra
+     * autoritativa es la que se congela al liquidar.
+     *
+     * @return array<int, array{cycle_label: string, total: float}>
+     */
+    private function pendingForSeller(User $user, CompensationProfile $profile): array
+    {
+        $lastClosed = PayCycle::lastClosed();
+        $from = max(
+            PayCycle::shift($lastClosed, -11),
+            $profile->created_at->setTimezone(config('aroma.timezone'))->format(PayCycle::FORMAT),
+        );
+
+        $paid = PayrollPayment::query()->live()->where('user_id', $user->id)->pluck('cycle')->flip();
+
+        return collect(PayCycle::range($from, $lastClosed))
+            ->reverse()
+            ->reject(fn (string $cycle): bool => $paid->has($cycle))
+            ->take(3)
+            ->map(fn (string $cycle): array => [
+                'cycle_label' => PayCycle::label($cycle),
+                'total' => Earnings::for(
+                    $profile,
+                    (float) (Sale::subtotalsByUser($cycle, $user->id)->get($user->id) ?? 0),
+                )['total'],
+            ])
+            ->values()
+            ->all();
+    }
+```
+
+- [ ] **Step 4: Escribe el widget**
+
+`resources/js/Components/EarningsWidget.jsx`:
+
+```jsx
+import { Link } from '@inertiajs/react';
+import { Check, ReceiptText, TrendingUp } from 'lucide-react';
+import { Button } from '@/Components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
+import { formatCurrency } from '@/lib/format';
+
+export default function EarningsWidget({ earnings, userName }) {
+    const { next_tier: nextTier, pending } = earnings;
+
+    return (
+        <Card className="rounded-lg">
+            <CardHeader className="flex-row items-center justify-between gap-4">
+                <div>
+                    <CardTitle>Hola, {userName}</CardTitle>
+                    <p className="text-sm text-muted-foreground">Lo que llevas ganado en {earnings.cycle_label}.</p>
+                </div>
+                <TrendingUp className="size-5 text-primary" aria-hidden="true" />
+            </CardHeader>
+
+            <CardContent className="space-y-6">
+                <div className="@container">
+                    <div className="grid gap-4 @md:grid-cols-3">
+                        <div>
+                            <p className="text-xs text-muted-foreground">Ventas del mes</p>
+                            <p className="text-lg font-semibold tabular-nums">{formatCurrency(earnings.sales_total)}</p>
+                        </div>
+                        <div>
+                            <p className="text-xs text-muted-foreground">
+                                {earnings.type === 'comision' ? 'Comisión acumulada' : 'Salario base'}
+                            </p>
+                            <p className="text-lg font-semibold tabular-nums">
+                                {formatCurrency(earnings.type === 'comision' ? earnings.commission_total : earnings.base_salary)}
+                            </p>
+                        </div>
+                        <div>
+                            <p className="text-xs text-muted-foreground">Vas ganando</p>
+                            <p className="text-lg font-semibold tabular-nums text-primary">{formatCurrency(earnings.total)}</p>
+                        </div>
+                    </div>
+                </div>
+
+                {earnings.breakdown.length > 0 && (
+                    <ul className="space-y-1.5 text-sm">
+                        {earnings.breakdown.map((line, index) => (
+                            <li key={index} className="flex items-center justify-between gap-4">
+                                <span className="flex items-center gap-2 text-muted-foreground">
+                                    {line.concepto === 'Tope alcanzado' && <Check className="size-4 text-success" aria-hidden="true" />}
+                                    {line.concepto}
+                                    {line.detalle && <span className="text-xs">· {line.detalle}</span>}
+                                </span>
+                                <span className="tabular-nums">{formatCurrency(line.monto)}</span>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+
+                {nextTier && (
+                    <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-4 text-sm">
+                            <span className="text-muted-foreground">
+                                Siguiente tope: {formatCurrency(nextTier.threshold)} → {formatCurrency(nextTier.reward)}
+                            </span>
+                            <span className="tabular-nums">{Math.round(nextTier.progress * 100)}%</span>
+                        </div>
+                        <div
+                            className="h-2 overflow-hidden rounded-full bg-muted"
+                            role="progressbar"
+                            aria-valuenow={Math.round(nextTier.progress * 100)}
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                            aria-label="Avance hacia el siguiente tope"
+                        >
+                            <div className="h-full rounded-full bg-primary" style={{ width: `${nextTier.progress * 100}%` }} />
+                        </div>
+                    </div>
+                )}
+
+                {pending.length > 0 && (
+                    <div className="space-y-1.5 rounded-lg border border-warning/40 bg-warning-soft p-3 text-sm text-warning">
+                        {pending.map((cycle) => (
+                            <p key={cycle.cycle_label}>
+                                {cycle.cycle_label} · {formatCurrency(cycle.total)} · pendiente
+                            </p>
+                        ))}
+                    </div>
+                )}
+
+                <Button variant="outline" size="sm" asChild>
+                    <Link href={route('payroll-payments.index')}>
+                        <ReceiptText className="size-4" />Ver mis pagos
+                    </Link>
+                </Button>
+            </CardContent>
+        </Card>
+    );
+}
+```
+
+- [ ] **Step 5: Enchúfalo en el Dashboard**
+
+En `resources/js/pages/Dashboard.jsx`, agrega `earnings` a las props del componente, importa el widget y reemplaza **todo** el bloque `if (stats === null) { … }` —la tarjeta que hoy dice que los módulos todavía no están disponibles— por:
+
+```jsx
+    // Un Vendedor recibe null en cada metrica global: no hay datos parciales
+    // que malinterpretar. Lo que si ve es lo suyo.
+    if (stats === null) {
+        return (
+            <AppLayout title="Dashboard">
+                {earnings ? (
+                    <EarningsWidget earnings={earnings} userName={auth.user.name} />
+                ) : (
+                    <Card className="rounded-lg">
+                        <CardContent className="space-y-3 p-8">
+                            <h2 className="text-lg font-semibold">Hola, {auth.user.name}</h2>
+                            <p className="text-sm text-muted-foreground">
+                                Aquí verás tu resumen cuando tu administrador configure tu esquema de pago.
+                                Mientras tanto puedes consultar los pagos que ya recibiste.
+                            </p>
+                            <Button variant="outline" size="sm" asChild>
+                                <Link href={route('payroll-payments.index')}>
+                                    <ReceiptText className="size-4" />Ver mis pagos
+                                </Link>
+                            </Button>
+                        </CardContent>
+                    </Card>
+                )}
+            </AppLayout>
+        );
+    }
+```
+
+Asegúrate de que el archivo importe `Link` de `@inertiajs/react`, `ReceiptText` de `lucide-react`, `Button` de `@/Components/ui/button` y `EarningsWidget` de `@/Components/EarningsWidget`.
+
+- [ ] **Step 6: Corre las pruebas**
+
+Run: `php artisan test --filter="EarningsWidgetTest|DashboardTest"`
+Expected: PASS. `DashboardTest` no debe romperse: para un Admin `earnings` sigue siendo `null`.
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add app/Http/Controllers/DashboardController.php resources/js/Components/EarningsWidget.jsx resources/js/pages/Dashboard.jsx tests/Feature/EarningsWidgetTest.php
+git commit -m "feat: muestra al vendedor lo que lleva ganado en el mes
+
+Se calcula al renderizar la pagina, sin refresco automatico. Cuando no
+corresponde mostrarlo manda null en vez de los datos con una bandera de
+ocultar: lo que no se envia no se puede inspeccionar en el navegador.
+
+Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
+```
+
+---
+
+## Task 15: Cierre
+
+**Files:**
+- Modify: los que haga falta según lo que salga.
+
+- [ ] **Step 1: Corre toda la suite**
+
+Run: `php artisan test`
+Expected: PASS. Presta atención a `SharedPropsTest`, `DashboardTest`, `SettingControllerTest` y `DemoSeederTest`, que son las que más probablemente se vean afectadas por los cambios de esta fase. Arregla lo que falle antes de seguir.
+
+- [ ] **Step 2: Pasa Pint**
+
+```bash
+./vendor/bin/pint
+git diff --stat
+```
+
+Revisa que los cambios sean solo de formato.
+
+- [ ] **Step 3: Compila el frontend**
+
+```bash
+npm run build
+```
+
+Expected: build sin errores. Si Vite se queja de un import que no existe, revisa los componentes nuevos (`PayrollPayDialog`, `PayrollVoidDialog`, `EarningsWidget`) y los iconos agregados a `AppSidebar`.
+
+- [ ] **Step 4: Repaso a mano**
+
+Con `composer dev` corriendo, entra como Admin y comprueba:
+
+1. **Ajustes** — guarda nombre, NIT y logo; el logo se ve al recargar; *Quitar logo* lo borra.
+2. **Nómina** — abre en el último ciclo cerrado; cambia de ciclo; el mes en curso no ofrece *Pagar*.
+3. **Configurar** — crea un esquema de comisión y otro de salario fijo con dos topes; agrega y quita topes.
+4. **Pagar** — el monto arranca en el calculado; cámbialo y comprueba que exige justificación; confirma.
+5. **Desprendible** — ábrelo; revisa que el logo, el nombre y el NIT salgan, y que el desglose coincida.
+6. **Anular** — anula el pago; el ciclo vuelve a *Pendiente*; el desprendible ahora sale marcado.
+7. **Excel** — expórtalo con y sin filtros; ábrelo y mira la vista previa de impresión.
+8. **Widget** — entra como Vendedor con esquema configurado; apaga el interruptor global en Ajustes y comprueba que desaparece, pero *Mis pagos* sigue accesible.
+
+- [ ] **Step 5: Commit final**
+
+```bash
+git add -A
+git commit -m "chore: cierra la Fase 5
+
+Suite completa en verde, Pint aplicado y build de produccion generado.
+
+Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
+```
+
+---
+
+## Auto-revisión del plan
+
+Contrastado contra el spec, sección por sección:
+
+| Sección del spec | Tarea |
+|---|---|
+| Decisiones 1-6 (esquemas y topes) | 1, 3, 6 |
+| Decisión 7-8 (ciclo y corte) | 1, 8 |
+| Decisión 9-10 (un pago por ciclo, adelantos) | 8, 9 |
+| Decisión 11-13 (servidor calcula, congela, no guarda la diferencia) | 2, 8 |
+| Decisión 14 + costura Fase 6 (desglose como lista) | 2, 3 |
+| Decisión 15 (solo Vendedores) | 6, 8, 14 |
+| Decisión 16-17 (visibilidad doble, historial siempre) | 10, 11, 14 |
+| Decisión 18 (folio) | 2, 12 |
+| Decisión 19 (Excel toma los filtros del historial) | 13 |
+| Decisión 20 (datos del negocio) | 11 |
+| Modelo de datos | 2 |
+| Enums | 1 |
+| Cálculo | 3, 4 |
+| Interfaz: nómina, configurar, pago, historial, widget | 6, 7, 8, 9, 10, 14 |
+| Exportables | 12, 13 |
+| Rutas | 6, 7, 8, 9, 10, 12, 13 |
+| Validación | 6, 8, 9 |
+| Permisos | 5 |
+| Pruebas | todas |
+| Dependencias nuevas | 12, 13 |
+
+Sin huecos. Los nombres de método usados en tareas posteriores coinciden con los definidos antes: `PayCycle::{bounds, current, lastClosed, isClosed, label, shift, range}`, `Earnings::for`, `Sale::subtotalsByUser`, `PayrollPayment::{folio, difference, isVoided, live}`, `Branding::current`, `CompensationProfile::tiers`, `User::compensationProfile`.
+
 
 
