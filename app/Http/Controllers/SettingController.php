@@ -44,12 +44,24 @@ class SettingController extends Controller
     {
         $data = $request->validated();
 
-        Setting::set('pheromone_price_per_drop', (string) $data['pheromone_price_per_drop']);
-        Setting::set('alcohol_supply_id', ($data['alcohol_supply_id'] ?? null) === null ? null : (string) $data['alcohol_supply_id']);
-        Setting::set('pheromone_supply_id', ($data['pheromone_supply_id'] ?? null) === null ? null : (string) $data['pheromone_supply_id']);
-        Setting::set('business_name', trim((string) ($data['business_name'] ?? '')) ?: null);
-        Setting::set('business_nit', trim((string) ($data['business_nit'] ?? '')) ?: null);
-        Setting::set('show_earnings_widget', ($data['show_earnings_widget'] ?? true) ? '1' : '0');
+        // Solo se escribe lo que vino en la peticion. Una clave ausente
+        // significa "no la toques", no "borrala": validated() omite las claves
+        // que no llegaron, y tratarlas como null dejaria que un formulario
+        // parcial borre el insumo designado o vuelva a encender un widget que
+        // el dueno apago. Para limpiar un valor hay que mandarlo
+        // explicitamente en null, que es lo que hace el select "Ninguno".
+        $write = function (string $key, callable $cast) use ($data): void {
+            if (array_key_exists($key, $data)) {
+                Setting::set($key, $cast($data[$key]));
+            }
+        };
+
+        $write('pheromone_price_per_drop', fn ($value): string => (string) $value);
+        $write('alcohol_supply_id', fn ($value): ?string => $value === null ? null : (string) $value);
+        $write('pheromone_supply_id', fn ($value): ?string => $value === null ? null : (string) $value);
+        $write('business_name', fn ($value): ?string => trim((string) $value) ?: null);
+        $write('business_nit', fn ($value): ?string => trim((string) $value) ?: null);
+        $write('show_earnings_widget', fn ($value): string => $value ? '1' : '0');
 
         $this->saveLogo($request);
 
