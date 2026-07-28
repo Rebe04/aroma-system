@@ -14,7 +14,7 @@ Que el sistema sepa **cuánto se le debe a cada vendedor y por qué**. El Admin 
 2. **La base de cálculo de la comisión es el `subtotal` de la venta**, no el `total`. El recargo del datáfono es un costo del medio de pago, no valor vendido; comisionar sobre él le pagaría al vendedor por el cobro del banco.
 3. **Comisión pura:** el empleador fija solo un porcentaje. `comisión = round(ventas × tasa / 100, 2)`, y eso es todo lo que recibe.
 4. **Salario fijo con topes porcentuales:** exactamente **un** tope `T` y un porcentaje `P`. Se comisiona solo el excedente: `round(max(0, ventas − T) × P / 100, 2)`.
-5. **Salario fijo con topes fijos:** hasta **diez** topes, cada uno con un premio en pesos, y son **acumulables**. Con topes 10M→$100.000 y 15M→$150.000, vender $15.000.000 paga **$250.000**. Esta acumulación es el requisito literal del usuario, no una interpretación.
+5. **Salario fijo con topes fijos:** hasta **diez** topes, cada uno con un premio en pesos, y son **acumulables**. Los montos los define el empleador vendedor por vendedor; ninguna cifra va escrita en el código. A modo de ejemplo, con topes 10M→$100.000 y 15M→$150.000, vender $15.000.000 paga **$250.000**. Lo que el spec fija es la acumulación, no los números del ejemplo.
 6. **Un salario fijo puede no tener topes.** Es el caso de quien solo cobra su sueldo.
 7. **El ciclo es el mes calendario en hora de Bogotá.** Corta el último día del mes a las 23:59:59, se haya pagado o no. Ver "El ciclo de pago".
 8. **Solo se liquidan ciclos cerrados.** Un mes en curso no tiene todavía un número correcto; congelarlo le quedaría debiendo días al vendedor. El botón de pago de agosto se habilita el 1 de septiembre a las 00:00 de Bogotá.
