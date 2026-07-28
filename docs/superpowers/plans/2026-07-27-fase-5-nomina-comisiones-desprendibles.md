@@ -4294,7 +4294,7 @@ Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
   - Claves de `Setting`: `business_name`, `business_nit`, `business_logo_path`, `show_earnings_widget`.
   - `Branding::current(): array{name: string, nit: ?string, logo: ?string}` — `logo` ya viene como data URI.
 
-- [ ] **Step 1: Escribe la prueba**
+- [x] **Step 1: Escribe la prueba**
 
 `tests/Feature/BusinessSettingsTest.php`:
 
@@ -4418,12 +4418,12 @@ it('falls back when nothing has been configured', function () {
 });
 ```
 
-- [ ] **Step 2: Corre la prueba y verifica que falla**
+- [x] **Step 2: Corre la prueba y verifica que falla**
 
 Run: `php artisan test --filter=BusinessSettingsTest`
 Expected: FAIL — los ajustes nuevos no se guardan y `App\Support\Branding` no existe.
 
-- [ ] **Step 3: Escribe `Branding`**
+- [x] **Step 3: Escribe `Branding`**
 
 `app/Support/Branding.php`:
 
@@ -4478,7 +4478,7 @@ class Branding
 }
 ```
 
-- [ ] **Step 4: Amplía el Form Request**
+- [x] **Step 4: Amplía el Form Request**
 
 En `app/Http/Requests/UpdateSettingRequest.php`, agrega estas reglas al arreglo que devuelve `rules()`:
 
@@ -4494,7 +4494,7 @@ En `app/Http/Requests/UpdateSettingRequest.php`, agrega estas reglas al arreglo 
             'show_earnings_widget' => ['boolean'],
 ```
 
-- [ ] **Step 5: Amplía el controlador de ajustes**
+- [x] **Step 5: Amplía el controlador de ajustes**
 
 En `app/Http/Controllers/SettingController.php` suma `use App\Support\Branding;`, `use Illuminate\Support\Facades\Storage;` y `use Illuminate\Http\Request;` si falta.
 
@@ -4562,7 +4562,7 @@ Y agrega el método privado al final de la clase:
 
 La firma de `update()` no cambia: `UpdateSettingRequest` extiende `FormRequest`, que extiende `Request`, así que `$this->saveLogo($request)` recibe lo que necesita tal cual.
 
-- [ ] **Step 6: Amplía la pantalla de Ajustes**
+- [x] **Step 6: Amplía la pantalla de Ajustes**
 
 En `resources/js/Pages/Settings/Edit.jsx`:
 
@@ -4671,12 +4671,12 @@ export default function Edit({ settings, alcoholOptions, pheromoneOptions, logoU
                     </Card>
 ```
 
-- [ ] **Step 7: Corre las pruebas**
+- [x] **Step 7: Corre las pruebas**
 
 Run: `php artisan test --filter="BusinessSettingsTest|SettingControllerTest"`
 Expected: PASS. Las pruebas viejas de `SettingControllerTest` deben seguir pasando: los campos nuevos son opcionales.
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```bash
 git add app/Support/Branding.php app/Http/Controllers/SettingController.php app/Http/Requests/UpdateSettingRequest.php resources/js/Pages/Settings/Edit.jsx tests/Feature/BusinessSettingsTest.php
