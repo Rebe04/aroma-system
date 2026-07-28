@@ -5950,12 +5950,12 @@ Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
 **Files:**
 - Modify: los que haga falta según lo que salga.
 
-- [ ] **Step 1: Corre toda la suite**
+- [x] **Step 1: Corre toda la suite**
 
 Run: `php artisan test`
 Expected: PASS. Presta atención a `SharedPropsTest`, `DashboardTest`, `SettingControllerTest` y `DemoSeederTest`, que son las que más probablemente se vean afectadas por los cambios de esta fase. Arregla lo que falle antes de seguir.
 
-- [ ] **Step 2: Pasa Pint**
+- [x] **Step 2: Pasa Pint**
 
 ```bash
 ./vendor/bin/pint
@@ -5964,7 +5964,7 @@ git diff --stat
 
 Revisa que los cambios sean solo de formato.
 
-- [ ] **Step 3: Compila el frontend**
+- [x] **Step 3: Compila el frontend**
 
 ```bash
 npm run build
@@ -5972,7 +5972,7 @@ npm run build
 
 Expected: build sin errores. Si Vite se queja de un import que no existe, revisa los componentes nuevos (`PayrollPayDialog`, `PayrollVoidDialog`, `EarningsWidget`) y los iconos agregados a `AppSidebar`.
 
-- [ ] **Step 4: Repaso a mano**
+- [ ] **Step 4: Repaso a mano** — pendiente, lo hace el usuario.
 
 Con `composer dev` corriendo, entra como Admin y comprueba:
 
