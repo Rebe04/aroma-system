@@ -12,6 +12,7 @@ use App\Http\Controllers\InventoryRestockController;
 use App\Http\Controllers\PaymentMethodController;
 use App\Http\Controllers\PayrollController;
 use App\Http\Controllers\PayrollPaymentController;
+use App\Http\Controllers\PayrollPaymentVoidController;
 use App\Http\Controllers\PerfumeController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\ProfileController;
@@ -104,6 +105,7 @@ Route::middleware('auth')->group(function () {
     Route::put('/nomina/{user}/configuracion', [CompensationProfileController::class, 'update'])->name('compensation.update');
 
     Route::post('/nomina/{user}/pagar', [PayrollPaymentController::class, 'store'])->name('payroll-payments.store');
+    Route::patch('/pagos/{payrollPayment}/anular', [PayrollPaymentVoidController::class, 'update'])->name('payroll-payments.void');
 
     Route::get('/ajustes', [SettingController::class, 'edit'])->name('settings.edit');
     Route::patch('/ajustes', [SettingController::class, 'update'])->name('settings.update');

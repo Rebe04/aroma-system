@@ -3580,7 +3580,7 @@ Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
   - Ruta `payroll-payments.void` (`PATCH /pagos/{payrollPayment}/anular`), cuerpo `{void_reason}`.
   - `VoidPayrollPayment::handle(User $actor, PayrollPayment $payment, string $reason): PayrollPayment`.
 
-- [ ] **Step 1: Escribe la prueba**
+- [x] **Step 1: Escribe la prueba**
 
 `tests/Feature/VoidPayrollPaymentTest.php`:
 
@@ -3644,12 +3644,12 @@ it('forbids a seller from voiding their own payment', function () {
 });
 ```
 
-- [ ] **Step 2: Corre la prueba y verifica que falla**
+- [x] **Step 2: Corre la prueba y verifica que falla**
 
 Run: `php artisan test --filter=VoidPayrollPaymentTest`
 Expected: FAIL con `Route [payroll-payments.void] not defined`.
 
-- [ ] **Step 3: Escribe la Action, el Request y el controlador**
+- [x] **Step 3: Escribe la Action, el Request y el controlador**
 
 `app/Actions/VoidPayrollPayment.php`:
 
@@ -3758,7 +3758,7 @@ En `routes/web.php` agrega el import `use App\Http\Controllers\PayrollPaymentVoi
     Route::patch('/pagos/{payrollPayment}/anular', [PayrollPaymentVoidController::class, 'update'])->name('payroll-payments.void');
 ```
 
-- [ ] **Step 4: Escribe el diálogo**
+- [x] **Step 4: Escribe el diálogo**
 
 `resources/js/Components/PayrollVoidDialog.jsx`:
 
@@ -3821,7 +3821,7 @@ export default function PayrollVoidDialog({ payment, sellerName, open, onOpenCha
 }
 ```
 
-- [ ] **Step 5: Enchufa el botón en la nómina**
+- [x] **Step 5: Enchufa el botón en la nómina**
 
 En `resources/js/Pages/Payroll/Index.jsx`:
 
@@ -3855,12 +3855,12 @@ En `resources/js/Pages/Payroll/Index.jsx`:
             )}
 ```
 
-- [ ] **Step 6: Corre la prueba**
+- [x] **Step 6: Corre la prueba**
 
 Run: `php artisan test --filter=VoidPayrollPaymentTest`
 Expected: PASS (5 pruebas).
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add app/Actions/VoidPayrollPayment.php app/Http/Requests/VoidPayrollPaymentRequest.php app/Http/Controllers/PayrollPaymentVoidController.php resources/js/Components/PayrollVoidDialog.jsx resources/js/Pages/Payroll/Index.jsx routes/web.php tests/Feature/VoidPayrollPaymentTest.php

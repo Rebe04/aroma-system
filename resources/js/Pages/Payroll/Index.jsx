@@ -1,10 +1,11 @@
 import { Link, router } from '@inertiajs/react';
 import { useState } from 'react';
-import { AlertTriangle, HandCoins, Settings2, Wallet } from 'lucide-react';
+import { AlertTriangle, Ban, HandCoins, Settings2, Wallet } from 'lucide-react';
 import AppLayout from '@/Layouts/AppLayout';
 import PageHeader from '@/Components/PageHeader';
 import EmptyState from '@/Components/EmptyState';
 import PayrollPayDialog from '@/Components/PayrollPayDialog';
+import PayrollVoidDialog from '@/Components/PayrollVoidDialog';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
 import { Card, CardContent } from '@/Components/ui/card';
@@ -35,6 +36,7 @@ export default function Index({ cycle, cycleOptions, rows, pendingCycles }) {
         .join(', ');
 
     const [paying, setPaying] = useState(null);
+    const [voiding, setVoiding] = useState(null);
 
     return (
         <AppLayout title="Nómina" breadcrumbs={[{ label: 'Finanzas' }, { label: 'Nómina' }]}>
@@ -126,6 +128,16 @@ export default function Index({ cycle, cycleOptions, rows, pendingCycles }) {
                                                     <Wallet className="size-4" />Pagar
                                                 </Button>
                                             )}
+                                            {row.status === 'pagado' && (
+                                                <Button
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    className="text-danger focus:text-danger"
+                                                    onClick={() => setVoiding(row)}
+                                                >
+                                                    <Ban className="size-4" />Anular
+                                                </Button>
+                                            )}
                                             <Button variant="ghost" size="sm" asChild>
                                                 <Link href={route('compensation.edit', row.id)}>
                                                     <Settings2 className="size-4" />Configurar
@@ -146,6 +158,15 @@ export default function Index({ cycle, cycleOptions, rows, pendingCycles }) {
                     row={paying}
                     cycle={cycle}
                     onOpenChange={(next) => !next && setPaying(null)}
+                />
+            )}
+
+            {voiding && (
+                <PayrollVoidDialog
+                    open
+                    payment={voiding.payment}
+                    sellerName={voiding.name}
+                    onOpenChange={(next) => !next && setVoiding(null)}
                 />
             )}
         </AppLayout>
