@@ -29,7 +29,8 @@ Que el sistema sepa **cuánto se le debe a cada vendedor y por qué**. El Admin 
 17. **El historial propio nunca se oculta.** El vendedor siempre puede ver y descargar sus pagos recibidos, sin importar el interruptor de widgets. Admin y Superadmin ven los de todos.
 18. **El folio del desprendible se deriva del id**, no es una columna. Ver "Desprendible".
 19. **El informe de Excel toma los filtros que el Admin ya tiene puestos** en el historial, en vez de tener su propio formulario. Dos formularios de filtros son dos formularios que pueden discrepar.
-20. **Los productos terminados y el prorrateo por días trabajados quedan fuera**, con fases propias. Ver "Hoja de ruta".
+20. **Ajustes gana los datos del negocio** —nombre, NIT y logo— porque el desprendible se entrega firmado y tiene que decir de quién viene. Ver "Datos del negocio".
+21. **Los productos terminados y el prorrateo por días trabajados quedan fuera**, con fases propias. Ver "Hoja de ruta".
 
 ## El ciclo de pago
 
@@ -254,6 +255,32 @@ Reemplaza la tarjeta de *«los módulos de ventas y productos todavía no están
 
 Todo el bloque está sujeto a la regla de visibilidad; el acceso a **Mis pagos** no.
 
+## Datos del negocio
+
+Un desprendible que se firma y se entrega necesita decir de quién viene. Ajustes gana una tarjeta **Datos del negocio**, primera de la página, con tres campos nuevos guardados como `Setting`:
+
+| Clave | Tipo | Uso |
+|---|---|---|
+| `business_name` | texto, máx. 100 | Encabezado del desprendible y del Excel |
+| `business_nit` | texto, máx. 30 | Línea bajo el nombre en el desprendible |
+| `business_logo_path` | ruta en el disco `public` | Logo del desprendible y del Excel |
+
+La tarjeta se declara aparte de las que ya existen (precio de la gota, insumos designados) porque va a seguir creciendo con campos que no tienen que ver con nómina. Los tres son **opcionales**: sin nombre, el desprendible imprime "Aroma."; sin NIT, esa línea no se dibuja; sin logo, no se reserva el espacio.
+
+**El logo se sube y se guarda como `supplies/`**: `$request->file('logo')->store('branding', 'public')`, borrando el archivo anterior al reemplazarlo, tal como hace `SupplyController`. Un botón *Quitar logo* borra el archivo y deja la clave en `null`.
+
+**Solo `jpg`, `jpeg` y `png` — sin `webp`,** a diferencia de las imágenes de insumos. dompdf y PhpSpreadsheet no saben leer WebP: aceptarlo produciría un desprendible con un hueco donde debería ir el logo, y el usuario no tendría cómo saber por qué. El límite es de **1 MB**, no de 2 MB como en insumos, porque este archivo se incrusta en cada PDF que se genere.
+
+**El formulario de Ajustes pasa a enviarse como `multipart`.** PHP no descompone el cuerpo de una petición `PATCH`, así que el envío se hace por `POST` con `_method: 'patch'` y `forceFormData`, que es la forma en que Inertia resuelve esto. La ruta `settings.update` no cambia.
+
+`App\Support\Branding::current(): array` centraliza la lectura para que el PDF y el Excel no dupliquen la lógica:
+
+```php
+// ['name' => 'Perfumería Aroma', 'nit' => '901.234.567-8', 'logo' => 'data:image/png;base64,…' | null]
+```
+
+El logo se devuelve como **data URI en base64**, leído del disco. dompdf no descarga URLs remotas a menos que se le habilite `isRemoteEnabled`, y habilitarlo convertiría cualquier `<img>` de una plantilla en una petición saliente del servidor. Leer el archivo del disco evita esa superficie por completo y además funciona sin red.
+
 ## Exportables
 
 Ninguna de las dos capacidades existe hoy: el proyecto no tiene librerías de PDF ni de Excel, y `resources/views` solo contiene `app.blade.php`.
@@ -266,8 +293,8 @@ El **folio** es `DP-` seguido del id del pago rellenado a seis dígitos: `DP-000
 
 ```
 ┌──────────────────────────────────────────────────┐
-│ Aroma.                    DESPRENDIBLE DE PAGO   │
-│                           Folio  DP-000042       │
+│ [logo]  Perfumería Aroma  DESPRENDIBLE DE PAGO   │
+│         NIT 901.234.567-8 Folio  DP-000042       │
 │──────────────────────────────────────────────────│
 │ Empleado   Juan Pérez        Ciclo  Julio 2026   │
 │ Sucursal   Centro            Pagado  30/07/2026  │
@@ -288,6 +315,8 @@ El **folio** es `DP-` seguido del id del pago rellenado a seis dígitos: `DP-000
 └──────────────────────────────────────────────────┘
 ```
 
+El encabezado sale de `Branding::current()`. Los datos del negocio **no se congelan** en el pago, a diferencia del desglose: si cambias el NIT o el logo, reimprimir un desprendible viejo con los datos nuevos es lo correcto — sigue siendo el mismo negocio, y lo que tiene que quedar fijo es la plata, no el membrete.
+
 Se arma con el `breakdown` congelado, no recalculando. La línea de *Ajuste* solo aparece si la diferencia no es cero. Un pago anulado imprime con marca de agua **ANULADO** y el motivo: se sigue pudiendo descargar porque el papel viejo ya circuló y hay que poder mostrar que quedó sin efecto.
 
 Nombre del archivo: `desprendible-DP-000042.pdf`.
@@ -300,7 +329,7 @@ El Vendedor descarga los suyos; el Admin, los de todos.
 
 Toma los mismos filtros que el Admin tiene puestos en el historial: vendedor, rango de ciclos e inclusión de anulados. Dos hojas:
 
-**Hoja «Resumen»** — encabezado con el nombre del negocio, el rango del informe, quién lo generó y cuándo. Debajo, un consolidado con una fila por vendedor: ciclos pagados, ventas, salario base, comisiones, calculado, pagado, diferencia. Fila de totales en negrita con borde superior.
+**Hoja «Resumen»** — encabezado con el logo y el nombre del negocio (los mismos de `Branding::current()`, el logo insertado como `Drawing` anclado en la esquina), el rango del informe, quién lo generó y cuándo. Debajo, un consolidado con una fila por vendedor: ciclos pagados, ventas, salario base, comisiones, calculado, pagado, diferencia. Fila de totales en negrita con borde superior.
 
 **Hoja «Detalle»** — una fila por pago: Folio · Vendedor · Ciclo · Esquema · Ventas · Base · Comisión · Calculado · Pagado · Diferencia · Justificación · Estado · Registró · Fecha.
 
@@ -343,6 +372,7 @@ Las acciones de un solo verbo van en controladores propios (`PayrollPaymentVoidC
 |---|---|---|
 | Support | `PayCycle` | Límites, etiqueta y estado de un ciclo `'YYYY-MM'` |
 | Support | `Earnings` | Liquidación pura: perfil + ventas → total y desglose |
+| Support | `Branding` | Nombre, NIT y logo del negocio, con el logo ya en data URI |
 | Models | `CompensationProfile`, `CommissionTier`, `PayrollPayment` | |
 | Controllers | `PayrollController`, `CompensationProfileController`, `PayrollPaymentController` | Pantallas de nómina, configuración e historial |
 | Controllers | `PayrollPaymentVoidController`, `PayStubController`, `PayrollExportController` | Una acción cada uno |
@@ -408,6 +438,7 @@ Además de las que exija cada tarea:
 - **Visibilidad:** con el interruptor global apagado el dashboard manda `earnings => null`; con el global encendido y el del perfil apagado, también; con ambos encendidos llegan los datos.
 - **Alcance del historial:** un vendedor solo ve sus pagos, y pedir el desprendible de otro responde 403.
 - **Exportables:** el desprendible responde 200 con `content-type: application/pdf`; el de un pago anulado incluye el motivo; el Excel responde 200 con el content-type de xlsx y respeta los filtros aplicados.
+- **Datos del negocio:** guardar el nombre y el NIT los deja disponibles en `Branding::current()`; subir un logo lo guarda en `branding/` del disco `public`; reemplazarlo borra el archivo anterior y *Quitar logo* deja la clave en `null`; un `webp` se rechaza en validación; y con los tres campos vacíos el desprendible se sigue generando.
 - **Permisos:** un vendedor recibe 403 en `/nomina`, en la configuración de esquemas y en la exportación.
 - **Vendedores inactivos:** un vendedor desactivado a mitad de ciclo sigue apareciendo en la nómina de ese ciclo.
 
@@ -429,6 +460,7 @@ composer require barryvdh/laravel-dompdf maatwebsite/excel
 - **Comisión para Admin o Superadmin.** El esquema aplica solo a Vendedores.
 - **Prestaciones sociales, seguridad social y retenciones.** Esto liquida lo que el negocio le paga al vendedor, no una nómina legal completa.
 - **Notificar al vendedor cuando le pagan.** No hay capa de notificaciones en el sistema.
+- **Usar el nombre y el logo del negocio en la interfaz.** El sidebar y la pantalla de acceso siguen con "Aroma." y su mosaico de la letra A. Los campos nuevos son para los documentos que salen del sistema; llevarlos al armazón de la aplicación toca el layout entero y es una decisión de marca aparte.
 
 ## Hoja de ruta
 
