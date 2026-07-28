@@ -1717,7 +1717,7 @@ Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
 
 > **Nota:** este formulario redirige a `payroll.index`, que existe hasta la Tarea 7. Hasta entonces la prueba afirma el `redirect()` sin seguirlo; no agregues el enlace del sidebar todavía.
 
-- [ ] **Step 1: Escribe la prueba**
+- [x] **Step 1: Escribe la prueba**
 
 `tests/Feature/CompensationProfileTest.php`:
 
@@ -1894,12 +1894,12 @@ it('renders the form with the saved scheme', function () {
 });
 ```
 
-- [ ] **Step 2: Corre la prueba y verifica que falla**
+- [x] **Step 2: Corre la prueba y verifica que falla**
 
 Run: `php artisan test --filter=CompensationProfileTest`
 Expected: FAIL con `Route [compensation.update] not defined`.
 
-- [ ] **Step 3: Escribe el Form Request**
+- [x] **Step 3: Escribe el Form Request**
 
 `app/Http/Requests/UpdateCompensationProfileRequest.php`:
 
@@ -1987,7 +1987,7 @@ class UpdateCompensationProfileRequest extends FormRequest
 }
 ```
 
-- [ ] **Step 4: Escribe la Action**
+- [x] **Step 4: Escribe la Action**
 
 `app/Actions/SaveCompensationProfile.php`:
 
@@ -2043,7 +2043,7 @@ class SaveCompensationProfile
 }
 ```
 
-- [ ] **Step 5: Escribe el controlador y las rutas**
+- [x] **Step 5: Escribe el controlador y las rutas**
 
 `app/Http/Controllers/CompensationProfileController.php`:
 
@@ -2129,7 +2129,7 @@ En `routes/web.php` agrega el import `use App\Http\Controllers\CompensationProfi
     Route::put('/nomina/{user}/configuracion', [CompensationProfileController::class, 'update'])->name('compensation.update');
 ```
 
-- [ ] **Step 6: Escribe la pantalla**
+- [x] **Step 6: Escribe la pantalla**
 
 `resources/js/pages/Payroll/Compensation.jsx`:
 
@@ -2373,14 +2373,14 @@ export default function Compensation({ seller, profile, typeOptions, tierTypeOpt
 }
 ```
 
-- [ ] **Step 7: Corre la prueba**
+- [x] **Step 7: Corre la prueba**
 
 Run: `php artisan test --filter=CompensationProfileTest`
 Expected: PASS (12 pruebas).
 
 > Si `it('renders the form with the saved scheme')` falla con un error de Ziggy sobre `payroll.index`, es porque el breadcrumb la referencia y esa ruta llega en la Tarea 7. Deja el breadcrumb sin `href` (`{ label: 'Nómina' }`) hasta terminar la Tarea 7 y vuelve a ponerlo entonces.
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```bash
 git add app/Http/Requests/UpdateCompensationProfileRequest.php app/Actions/SaveCompensationProfile.php app/Http/Controllers/CompensationProfileController.php resources/js/pages/Payroll/Compensation.jsx routes/web.php tests/Feature/CompensationProfileTest.php

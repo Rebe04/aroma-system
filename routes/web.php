@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\BranchController;
 use App\Http\Controllers\CategoryController;
+use App\Http\Controllers\CompensationProfileController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\InventoryAdjustmentController;
@@ -92,6 +93,11 @@ Route::middleware('auth')->group(function () {
         ->parameters(['gastos' => 'expense'])
         ->names('expenses')
         ->except(['show']);
+
+    Route::get('/nomina/{user}/configuracion', [CompensationProfileController::class, 'edit'])->name('compensation.edit');
+    // PUT y no PATCH como el resto del proyecto: reemplaza el perfil junto
+    // con toda su lista de topes, no fusiona campos sueltos.
+    Route::put('/nomina/{user}/configuracion', [CompensationProfileController::class, 'update'])->name('compensation.update');
 
     Route::get('/ajustes', [SettingController::class, 'edit'])->name('settings.edit');
     Route::patch('/ajustes', [SettingController::class, 'update'])->name('settings.update');
