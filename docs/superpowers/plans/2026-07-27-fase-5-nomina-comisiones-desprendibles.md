@@ -5437,7 +5437,11 @@ class PayrollExportController extends Controller
         $filters = $request->validate([
             'seller' => ['nullable', 'integer'],
             'from' => ['nullable', 'string', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/'],
-            'to' => ['nullable', 'string', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/', 'gte:from'],
+            // after_or_equal y no gte: para valores no numericos gte compara
+            // longitud de cadena, y todo ciclo 'YYYY-MM' mide 7 caracteres,
+            // asi que nunca rechazaria nada. after_or_equal interpreta ambos
+            // lados como fecha ('2026-07' -> 2026-07-01) y ordena de verdad.
+            'to' => ['nullable', 'string', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/', 'after_or_equal:from'],
             'voided' => ['nullable', 'boolean'],
         ]);
 
