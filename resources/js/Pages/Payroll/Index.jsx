@@ -1,8 +1,10 @@
 import { Link, router } from '@inertiajs/react';
-import { AlertTriangle, HandCoins, Settings2 } from 'lucide-react';
+import { useState } from 'react';
+import { AlertTriangle, HandCoins, Settings2, Wallet } from 'lucide-react';
 import AppLayout from '@/Layouts/AppLayout';
 import PageHeader from '@/Components/PageHeader';
 import EmptyState from '@/Components/EmptyState';
+import PayrollPayDialog from '@/Components/PayrollPayDialog';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
 import { Card, CardContent } from '@/Components/ui/card';
@@ -31,6 +33,8 @@ export default function Index({ cycle, cycleOptions, rows, pendingCycles }) {
     const pendingLabels = pendingCycles
         .map((value) => cycleOptions.find((option) => option.value === value)?.label ?? value)
         .join(', ');
+
+    const [paying, setPaying] = useState(null);
 
     return (
         <AppLayout title="Nómina" breadcrumbs={[{ label: 'Finanzas' }, { label: 'Nómina' }]}>
@@ -117,6 +121,11 @@ export default function Index({ cycle, cycleOptions, rows, pendingCycles }) {
                                             </Badge>
                                         </TableCell>
                                         <TableCell className="text-right">
+                                            {row.status === 'pendiente' && (
+                                                <Button variant="ghost" size="sm" onClick={() => setPaying(row)}>
+                                                    <Wallet className="size-4" />Pagar
+                                                </Button>
+                                            )}
                                             <Button variant="ghost" size="sm" asChild>
                                                 <Link href={route('compensation.edit', row.id)}>
                                                     <Settings2 className="size-4" />Configurar
@@ -130,6 +139,15 @@ export default function Index({ cycle, cycleOptions, rows, pendingCycles }) {
                     </div>
                 )}
             </Card>
+
+            {paying && (
+                <PayrollPayDialog
+                    open
+                    row={paying}
+                    cycle={cycle}
+                    onOpenChange={(next) => !next && setPaying(null)}
+                />
+            )}
         </AppLayout>
     );
 }

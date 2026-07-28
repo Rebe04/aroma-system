@@ -3005,7 +3005,7 @@ Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
   - `RegisterPayrollPayment::handle(User $actor, User $seller, string $cycle, float $paidAmount, ?string $note): PayrollPayment`.
   - `PayrollPayDialog` — props `row`, `cycle`, `open`, `onOpenChange`.
 
-- [ ] **Step 1: Escribe la prueba**
+- [x] **Step 1: Escribe la prueba**
 
 `tests/Feature/RegisterPayrollPaymentTest.php`:
 
@@ -3191,12 +3191,12 @@ it('forbids a seller from paying themselves', function () {
 });
 ```
 
-- [ ] **Step 2: Corre la prueba y verifica que falla**
+- [x] **Step 2: Corre la prueba y verifica que falla**
 
 Run: `php artisan test --filter=RegisterPayrollPaymentTest`
 Expected: FAIL con `Route [payroll-payments.store] not defined`.
 
-- [ ] **Step 3: Escribe la Action**
+- [x] **Step 3: Escribe la Action**
 
 `app/Actions/RegisterPayrollPayment.php`:
 
@@ -3295,7 +3295,7 @@ class RegisterPayrollPayment
 }
 ```
 
-- [ ] **Step 4: Escribe el Form Request y el controlador**
+- [x] **Step 4: Escribe el Form Request y el controlador**
 
 `app/Http/Requests/StorePayrollPaymentRequest.php`:
 
@@ -3378,7 +3378,7 @@ En `routes/web.php` agrega el import `use App\Http\Controllers\PayrollPaymentCon
     Route::post('/nomina/{user}/pagar', [PayrollPaymentController::class, 'store'])->name('payroll-payments.store');
 ```
 
-- [ ] **Step 5: Escribe el diálogo**
+- [x] **Step 5: Escribe el diálogo**
 
 `resources/js/Components/PayrollPayDialog.jsx`:
 
@@ -3502,7 +3502,7 @@ export default function PayrollPayDialog({ row, cycle, open, onOpenChange }) {
 }
 ```
 
-- [ ] **Step 6: Enchufa el botón en la nómina**
+- [x] **Step 6: Enchufa el botón en la nómina**
 
 En `resources/js/Pages/Payroll/Index.jsx`:
 
@@ -3543,12 +3543,12 @@ import PayrollPayDialog from '@/Components/PayrollPayDialog';
             )}
 ```
 
-- [ ] **Step 7: Corre la prueba**
+- [x] **Step 7: Corre la prueba**
 
 Run: `php artisan test --filter=RegisterPayrollPaymentTest`
 Expected: PASS (11 pruebas).
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```bash
 git add app/Actions/RegisterPayrollPayment.php app/Http/Requests/StorePayrollPaymentRequest.php app/Http/Controllers/PayrollPaymentController.php resources/js/Components/PayrollPayDialog.jsx resources/js/Pages/Payroll/Index.jsx routes/web.php tests/Feature/RegisterPayrollPaymentTest.php
