@@ -6,7 +6,6 @@ use App\Enums\SupplyType;
 use App\Http\Requests\UpdateSettingRequest;
 use App\Models\Setting;
 use App\Models\Supply;
-use App\Support\Branding;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;

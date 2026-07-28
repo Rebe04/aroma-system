@@ -2,13 +2,14 @@
 
 namespace App\Exports;
 
+use App\Models\PayrollPayment;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 
 class PayrollReportExport implements WithMultipleSheets
 {
     /**
-     * @param  Collection<int, \App\Models\PayrollPayment>  $payments
+     * @param  Collection<int, PayrollPayment>  $payments
      * @param  array{range: string, generatedBy: string, generatedAt: string}  $meta
      */
     public function __construct(

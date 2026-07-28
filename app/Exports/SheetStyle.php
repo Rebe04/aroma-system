@@ -15,14 +15,15 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 class SheetStyle
 {
     private const HEADER_BG = '1F2937';
+
     private const STRIPE_BG = 'F9FAFB';
 
     /** Moneda colombiana sin centavos: los pesos no se manejan en fracciones. */
     private const MONEY = '"$" #,##0';
 
     /**
-     * @param  string  $lastColumn      ultima columna con datos, p. ej. 'N'
-     * @param  string  $firstMoneyColumn primera columna de montos, p. ej. 'E'
+     * @param  string  $lastColumn  ultima columna con datos, p. ej. 'N'
+     * @param  string  $firstMoneyColumn  primera columna de montos, p. ej. 'E'
      */
     public static function apply(Worksheet $sheet, int $headerRow, int $lastRow, string $lastColumn, string $firstMoneyColumn): void
     {

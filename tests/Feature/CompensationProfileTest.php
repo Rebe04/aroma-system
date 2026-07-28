@@ -46,7 +46,7 @@ it('saves a fixed salary with stacking tiers, ordered ascending', function () {
 
     expect((float) $profile->base_salary)->toBe(1400000.0)
         ->and($profile->tiers->pluck('threshold_amount')->map(fn ($v) => (float) $v)->all())
-            ->toBe([10000000.0, 15000000.0]);
+        ->toBe([10000000.0, 15000000.0]);
 });
 
 it('replaces the tier list instead of merging it', function () {

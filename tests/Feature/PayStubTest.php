@@ -4,6 +4,7 @@ use App\Enums\Role;
 use App\Models\PayrollPayment;
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\Branding;
 
 afterEach(function (): void {
     (new ReflectionProperty(Setting::class, 'memo'))->setValue(null, null);
@@ -56,7 +57,7 @@ it('renders the frozen breakdown and not a fresh calculation', function () {
     // texto de un PDF en una prueba es fragil y no aporta nada.
     $html = view('pdf.pay-stub', [
         'payment' => $payment->load('user', 'paidBy'),
-        'branding' => App\Support\Branding::current(),
+        'branding' => Branding::current(),
         'cycleLabel' => 'Marzo 2026',
     ])->render();
 

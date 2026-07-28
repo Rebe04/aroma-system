@@ -2,7 +2,6 @@
 
 namespace App\Http\Requests;
 
-use App\Models\PayrollPayment;
 use Illuminate\Foundation\Http\FormRequest;
 
 class VoidPayrollPaymentRequest extends FormRequest
