@@ -426,7 +426,7 @@ Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
   - `PayrollPayment` con `user()`, `paidBy()`, `voidedBy()`, `folio(): string`, `difference(): float`, `isVoided(): bool`, scope `live()`.
   - `User::compensationProfile(): HasOne`.
 
-- [ ] **Step 1: Escribe la prueba de los modelos**
+- [x] **Step 1: Escribe la prueba de los modelos**
 
 `tests/Feature/PayrollModelTest.php`:
 
@@ -514,12 +514,12 @@ it('casts the enums on both models', function () {
 });
 ```
 
-- [ ] **Step 2: Corre la prueba y verifica que falla**
+- [x] **Step 2: Corre la prueba y verifica que falla**
 
 Run: `php artisan test --filter=PayrollModelTest`
 Expected: FAIL con `Class "App\Models\PayrollPayment" not found`.
 
-- [ ] **Step 3: Escribe las tres migraciones**
+- [x] **Step 3: Escribe las tres migraciones**
 
 `database/migrations/2026_07_27_130100_create_compensation_profiles_table.php`:
 
@@ -647,7 +647,7 @@ return new class extends Migration
 };
 ```
 
-- [ ] **Step 4: Escribe los tres modelos y la relación en `User`**
+- [x] **Step 4: Escribe los tres modelos y la relación en `User`**
 
 `app/Models/CompensationProfile.php`:
 
@@ -770,6 +770,19 @@ class PayrollPayment extends Model
     }
 
     /**
+     * Conserva el ".0" de los montos enteros del desglose.
+     *
+     * Sin este flag, json_encode escribe un float de valor entero como
+     * entero (1400000.0 -> 1400000) y al releerlo vuelve como int. El
+     * desglose quedaria con montos de tipo mixto segun tengan o no
+     * centavos, y no seria identico a lo que calculo Earnings.
+     */
+    protected function getJsonCastFlags($key): int
+    {
+        return parent::getJsonCastFlags($key) | JSON_PRESERVE_ZERO_FRACTION;
+    }
+
+    /**
      * El numero que lee un humano en el papel.
      *
      * Derivado del id: es unico por construccion, no necesita secuencia
@@ -828,7 +841,7 @@ En `app/Models/User.php`: agrega `use Illuminate\Database\Eloquent\Relations\Has
     }
 ```
 
-- [ ] **Step 5: Escribe las tres factories**
+- [x] **Step 5: Escribe las tres factories**
 
 `database/factories/CompensationProfileFactory.php`:
 
@@ -964,7 +977,7 @@ class PayrollPaymentFactory extends Factory
 }
 ```
 
-- [ ] **Step 6: Corre las migraciones y la prueba**
+- [x] **Step 6: Corre las migraciones y la prueba**
 
 ```bash
 php artisan migrate
@@ -973,7 +986,7 @@ php artisan test --filter=PayrollModelTest
 
 Expected: las migraciones corren sin error y las 7 pruebas pasan.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add database/migrations app/Models database/factories tests/Feature/PayrollModelTest.php
