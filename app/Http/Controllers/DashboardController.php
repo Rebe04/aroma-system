@@ -3,7 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Enums\Role;
+use App\Models\CompensationProfile;
+use App\Models\PayrollPayment;
+use App\Models\Sale;
+use App\Models\Setting;
 use App\Models\User;
+use App\Support\Earnings;
+use App\Support\PayCycle;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -18,6 +24,7 @@ class DashboardController extends Controller
             'stats' => $canSeeMetrics ? $this->stats() : null,
             'roleDistribution' => $canSeeMetrics ? $this->roleDistribution() : null,
             'recentLogins' => $canSeeMetrics ? $this->recentLogins() : null,
+            'earnings' => $this->earnings($request->user()),
         ]);
     }
 
@@ -70,6 +77,105 @@ class DashboardController extends Controller
                 'role_tone' => $user->role->tone(),
                 'last_login_at' => $user->last_login_at->toIso8601String(),
             ])
+            ->all();
+    }
+
+    /**
+     * Lo que el vendedor lleva ganado en el ciclo en curso.
+     *
+     * Se calcula al renderizar la pagina: no hay refresco automatico.
+     *
+     * Devuelve null cuando no corresponde mostrarlo, en vez de mandar los
+     * datos con una bandera de ocultar: lo que no se envia no se puede
+     * inspeccionar en las herramientas del navegador.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function earnings(User $user): ?array
+    {
+        if ($user->role !== Role::Vendedor || Setting::get('show_earnings_widget', '1') !== '1') {
+            return null;
+        }
+
+        $profile = $user->compensationProfile()->with('tiers')->first();
+
+        if ($profile === null || ! $profile->shows_widget) {
+            return null;
+        }
+
+        $cycle = PayCycle::current();
+        $salesTotal = (float) (Sale::subtotalsByUser($cycle, $user->id)->get($user->id) ?? 0);
+
+        return [
+            ...Earnings::for($profile, $salesTotal),
+            'cycle_label' => PayCycle::label($cycle),
+            'type' => $profile->type->value,
+            'next_tier' => $this->nextTier($profile, $salesTotal),
+            'pending' => $this->pendingForSeller($user, $profile),
+        ];
+    }
+
+    /**
+     * El proximo tope sin alcanzar y que tan cerca esta.
+     *
+     * El progreso se mide entre el tope anterior y el siguiente, no desde
+     * cero, para que la barra refleje lo que falta y no lo que ya se cobro.
+     *
+     * @return array{threshold: float, reward: float, progress: float}|null
+     */
+    private function nextTier(CompensationProfile $profile, float $salesTotal): ?array
+    {
+        $previous = 0.0;
+
+        foreach ($profile->tiers as $tier) {
+            $threshold = (float) $tier->threshold_amount;
+
+            if ($salesTotal < $threshold) {
+                $span = $threshold - $previous;
+
+                return [
+                    'threshold' => $threshold,
+                    'reward' => (float) $tier->reward_value,
+                    'progress' => $span <= 0 ? 1.0 : round(min(1, max(0, ($salesTotal - $previous) / $span)), 4),
+                ];
+            }
+
+            $previous = $threshold;
+        }
+
+        return null;
+    }
+
+    /**
+     * Ciclos cerrados que el vendedor todavia tiene sin cobrar, maximo tres.
+     *
+     * El monto es una estimacion con el esquema vigente: la cifra
+     * autoritativa es la que se congela al liquidar.
+     *
+     * @return array<int, array{cycle_label: string, total: float}>
+     */
+    private function pendingForSeller(User $user, CompensationProfile $profile): array
+    {
+        $lastClosed = PayCycle::lastClosed();
+        $from = max(
+            PayCycle::shift($lastClosed, -11),
+            $profile->created_at->setTimezone(config('aroma.timezone'))->format(PayCycle::FORMAT),
+        );
+
+        $paid = PayrollPayment::query()->live()->where('user_id', $user->id)->pluck('cycle')->flip();
+
+        return collect(PayCycle::range($from, $lastClosed))
+            ->reverse()
+            ->reject(fn (string $cycle): bool => $paid->has($cycle))
+            ->take(3)
+            ->map(fn (string $cycle): array => [
+                'cycle_label' => PayCycle::label($cycle),
+                'total' => Earnings::for(
+                    $profile,
+                    (float) (Sale::subtotalsByUser($cycle, $user->id)->get($user->id) ?? 0),
+                )['total'],
+            ])
+            ->values()
             ->all();
     }
 }

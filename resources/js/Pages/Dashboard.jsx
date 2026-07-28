@@ -1,9 +1,10 @@
 import { Link, usePage } from '@inertiajs/react';
-import { Ban, Clock, ShieldCheck, UserCheck, Users } from 'lucide-react';
+import { Ban, Clock, ReceiptText, ShieldCheck, UserCheck, Users } from 'lucide-react';
 import AppLayout from '@/Layouts/AppLayout';
 import StatCard from '@/Components/StatCard';
 import RoleBadge from '@/Components/RoleBadge';
 import EmptyState from '@/Components/EmptyState';
+import EarningsWidget from '@/Components/EarningsWidget';
 import { Avatar, AvatarFallback } from '@/Components/ui/avatar';
 import { Button } from '@/Components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
@@ -88,25 +89,32 @@ function RecentLogins({ logins }) {
     );
 }
 
-export default function Dashboard({ stats, roleDistribution, recentLogins }) {
+export default function Dashboard({ stats, roleDistribution, recentLogins, earnings }) {
     const { auth } = usePage().props;
 
-    // A Vendedor gets null for every metric prop: no partial data to misread.
+    // Un Vendedor recibe null en cada metrica global: no hay datos parciales
+    // que malinterpretar. Lo que si ve es lo suyo.
     if (stats === null) {
         return (
             <AppLayout title="Dashboard">
-                <Card className="rounded-lg">
-                    <CardContent className="space-y-3 p-8">
-                        <h2 className="text-lg font-semibold">Hola, {auth.user.name}</h2>
-                        <p className="text-sm text-muted-foreground">
-                            Los módulos de ventas y productos todavía no están disponibles.
-                            Mientras tanto puedes revisar tus datos y cambiar tu contraseña.
-                        </p>
-                        <Button asChild variant="outline">
-                            <Link href={route('profile.edit')}>Ir a mi perfil</Link>
-                        </Button>
-                    </CardContent>
-                </Card>
+                {earnings ? (
+                    <EarningsWidget earnings={earnings} userName={auth.user.name} />
+                ) : (
+                    <Card className="rounded-lg">
+                        <CardContent className="space-y-3 p-8">
+                            <h2 className="text-lg font-semibold">Hola, {auth.user.name}</h2>
+                            <p className="text-sm text-muted-foreground">
+                                Aquí verás tu resumen cuando tu administrador configure tu esquema de pago.
+                                Mientras tanto puedes consultar los pagos que ya recibiste.
+                            </p>
+                            <Button variant="outline" size="sm" asChild>
+                                <Link href={route('payroll-payments.index')}>
+                                    <ReceiptText className="size-4" />Ver mis pagos
+                                </Link>
+                            </Button>
+                        </CardContent>
+                    </Card>
+                )}
             </AppLayout>
         );
     }

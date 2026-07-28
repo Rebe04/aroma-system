@@ -5559,7 +5559,7 @@ Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
 - Consumes: `Earnings`, `PayCycle`, `Sale::subtotalsByUser`, `Setting`, `CompensationProfile`, `PayrollPayment`.
 - Produces: prop `earnings` del Dashboard — `null`, o `{cycle_label, type, sales_total, base_salary, commission_total, total, breakdown, next_tier, pending}`.
 
-- [ ] **Step 1: Escribe la prueba**
+- [x] **Step 1: Escribe la prueba**
 
 `tests/Feature/EarningsWidgetTest.php`:
 
@@ -5660,12 +5660,12 @@ it('lists the closed cycles the seller is still owed', function () {
 });
 ```
 
-- [ ] **Step 2: Corre la prueba y verifica que falla**
+- [x] **Step 2: Corre la prueba y verifica que falla**
 
 Run: `php artisan test --filter=EarningsWidgetTest`
 Expected: FAIL — el Dashboard todavía no manda la prop `earnings`.
 
-- [ ] **Step 3: Amplía `DashboardController`**
+- [x] **Step 3: Amplía `DashboardController`**
 
 Suma los imports:
 
@@ -5787,7 +5787,7 @@ Y estos métodos privados al final de la clase:
     }
 ```
 
-- [ ] **Step 4: Escribe el widget**
+- [x] **Step 4: Escribe el widget**
 
 `resources/js/Components/EarningsWidget.jsx`:
 
@@ -5890,7 +5890,7 @@ export default function EarningsWidget({ earnings, userName }) {
 }
 ```
 
-- [ ] **Step 5: Enchúfalo en el Dashboard**
+- [x] **Step 5: Enchúfalo en el Dashboard**
 
 En `resources/js/Pages/Dashboard.jsx`, agrega `earnings` a las props del componente, importa el widget y reemplaza **todo** el bloque `if (stats === null) { … }` —la tarjeta que hoy dice que los módulos todavía no están disponibles— por:
 
@@ -5925,12 +5925,12 @@ En `resources/js/Pages/Dashboard.jsx`, agrega `earnings` a las props del compone
 
 Asegúrate de que el archivo importe `Link` de `@inertiajs/react`, `ReceiptText` de `lucide-react`, `Button` de `@/Components/ui/button` y `EarningsWidget` de `@/Components/EarningsWidget`.
 
-- [ ] **Step 6: Corre las pruebas**
+- [x] **Step 6: Corre las pruebas**
 
 Run: `php artisan test --filter="EarningsWidgetTest|DashboardTest"`
 Expected: PASS. `DashboardTest` no debe romperse: para un Admin `earnings` sigue siendo `null`.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add app/Http/Controllers/DashboardController.php resources/js/Components/EarningsWidget.jsx resources/js/Pages/Dashboard.jsx tests/Feature/EarningsWidgetTest.php
