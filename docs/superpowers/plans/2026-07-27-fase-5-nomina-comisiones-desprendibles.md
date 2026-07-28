@@ -81,7 +81,7 @@ Estas reglas aplican a **todas** las tareas. No se repiten en cada una.
   - `PayCycle::label(string $cycle): string`, `PayCycle::shift(string $cycle, int $months): string`
   - `PayCycle::range(string $from, string $to): array<int, string>`
 
-- [ ] **Step 1: Escribe las pruebas de los enums**
+- [x] **Step 1: Escribe las pruebas de los enums**
 
 `tests/Unit/CompensationEnumsTest.php`:
 
@@ -116,12 +116,12 @@ it('shapes commission types for a select', function () {
 });
 ```
 
-- [ ] **Step 2: Corre las pruebas y verifica que fallan**
+- [x] **Step 2: Corre las pruebas y verifica que fallan**
 
 Run: `php artisan test --filter=CompensationEnumsTest`
 Expected: FAIL con `Class "App\Enums\CompensationType" not found`.
 
-- [ ] **Step 3: Escribe los dos enums**
+- [x] **Step 3: Escribe los dos enums**
 
 `app/Enums/CompensationType.php`:
 
@@ -202,12 +202,12 @@ enum CommissionType: string
 }
 ```
 
-- [ ] **Step 4: Corre las pruebas de los enums**
+- [x] **Step 4: Corre las pruebas de los enums**
 
 Run: `php artisan test --filter=CompensationEnumsTest`
 Expected: PASS (4 pruebas).
 
-- [ ] **Step 5: Escribe la prueba de `PayCycle`**
+- [x] **Step 5: Escribe la prueba de `PayCycle`**
 
 `tests/Unit/PayCycleTest.php`:
 
@@ -275,12 +275,12 @@ it('lists every cycle in an inclusive range', function () {
 });
 ```
 
-- [ ] **Step 6: Corre la prueba y verifica que falla**
+- [x] **Step 6: Corre la prueba y verifica que falla**
 
 Run: `php artisan test --filter=PayCycleTest`
 Expected: FAIL con `Class "App\Support\PayCycle" not found`.
 
-- [ ] **Step 7: Escribe `PayCycle`**
+- [x] **Step 7: Escribe `PayCycle`**
 
 `app/Support/PayCycle.php`:
 
@@ -387,12 +387,12 @@ class PayCycle
 }
 ```
 
-- [ ] **Step 8: Corre la prueba de `PayCycle`**
+- [x] **Step 8: Corre la prueba de `PayCycle`**
 
 Run: `php artisan test --filter=PayCycleTest`
 Expected: PASS (8 pruebas).
 
-- [ ] **Step 9: Commit**
+- [x] **Step 9: Commit**
 
 ```bash
 git add app/Enums/CompensationType.php app/Enums/CommissionType.php app/Support/PayCycle.php tests/Unit/CompensationEnumsTest.php tests/Unit/PayCycleTest.php
