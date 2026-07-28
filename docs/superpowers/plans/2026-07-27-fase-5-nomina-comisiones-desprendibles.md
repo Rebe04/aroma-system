@@ -1497,7 +1497,7 @@ Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
 
 Laravel descubre las políticas por convención de nombres (`App\Models\X` → `App\Policies\XPolicy`), igual que `CategoryPolicy`. No hay que registrarlas.
 
-- [ ] **Step 1: Escribe la prueba de las políticas**
+- [x] **Step 1: Escribe la prueba de las políticas**
 
 `tests/Feature/PayrollPolicyTest.php`:
 
@@ -1569,12 +1569,12 @@ it('shares the two new capability keys', function () {
 });
 ```
 
-- [ ] **Step 2: Corre la prueba y verifica que falla**
+- [x] **Step 2: Corre la prueba y verifica que falla**
 
 Run: `php artisan test --filter=PayrollPolicyTest`
 Expected: FAIL — sin política, `can('viewAny', CompensationProfile::class)` devuelve `false` para el Admin.
 
-- [ ] **Step 3: Escribe las dos políticas**
+- [x] **Step 3: Escribe las dos políticas**
 
 `app/Policies/CompensationProfilePolicy.php`:
 
@@ -1656,7 +1656,7 @@ class PayrollPaymentPolicy
 }
 ```
 
-- [ ] **Step 4: Agrega las claves compartidas**
+- [x] **Step 4: Agrega las claves compartidas**
 
 En `app/Http/Middleware/HandleInertiaRequests.php` suma los imports:
 
@@ -1672,18 +1672,18 @@ Y dentro del arreglo `'can'`, justo después de `'viewExpenses'`:
                         'viewPayrollPayments' => $user->can('viewAny', PayrollPayment::class),
 ```
 
-- [ ] **Step 5: Revisa que `SharedPropsTest` siga pasando**
+- [x] **Step 5: Revisa que `SharedPropsTest` siga pasando**
 
 Run: `php artisan test --filter=SharedPropsTest`
 
 Si falla porque afirma la lista completa de claves de `can` (por ejemplo con un `toHaveKeys` exhaustivo o comparando un arreglo entero), agrega `viewPayroll` y `viewPayrollPayments` a esa lista. Si pasa, no toques nada.
 
-- [ ] **Step 6: Corre la prueba de políticas**
+- [x] **Step 6: Corre la prueba de políticas**
 
 Run: `php artisan test --filter=PayrollPolicyTest`
 Expected: PASS (5 pruebas).
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add app/Policies app/Http/Middleware/HandleInertiaRequests.php tests/Feature/PayrollPolicyTest.php

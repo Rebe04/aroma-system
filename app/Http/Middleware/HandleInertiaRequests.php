@@ -4,10 +4,12 @@ namespace App\Http\Middleware;
 
 use App\Models\Branch;
 use App\Models\Category;
+use App\Models\CompensationProfile;
 use App\Models\Expense;
 use App\Models\InventoryItem;
 use App\Models\InventoryLog;
 use App\Models\PaymentMethod;
+use App\Models\PayrollPayment;
 use App\Models\Perfume;
 use App\Models\Setting;
 use App\Models\Shift;
@@ -65,6 +67,8 @@ class HandleInertiaRequests extends Middleware
                         'restock' => $user->can('restock', InventoryItem::class),
                         'viewInventoryLogs' => $user->can('viewAny', InventoryLog::class),
                         'viewExpenses' => $user->can('viewAny', Expense::class),
+                        'viewPayroll' => $user->can('viewAny', CompensationProfile::class),
+                        'viewPayrollPayments' => $user->can('viewAny', PayrollPayment::class),
                         'manageCategories' => $user->can('viewAny', Category::class),
                         'managePaymentMethods' => $user->can('viewAny', PaymentMethod::class),
                         'manageSupplies' => $user->can('viewAny', Supply::class),
