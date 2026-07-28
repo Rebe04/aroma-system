@@ -3888,7 +3888,7 @@ Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
   - Ruta `payroll-payments.index` (`GET /pagos`), filtros `?seller=&from=&to=&voided=`.
   - Página Inertia `PayrollPayments/Index` con props `payments` (paginado), `filters`, `sellers`, `isManager`.
 
-- [ ] **Step 1: Escribe la prueba**
+- [x] **Step 1: Escribe la prueba**
 
 `tests/Feature/PayrollPaymentHistoryTest.php`:
 
@@ -3983,12 +3983,12 @@ it('offers the seller filter only to a manager', function () {
 });
 ```
 
-- [ ] **Step 2: Corre la prueba y verifica que falla**
+- [x] **Step 2: Corre la prueba y verifica que falla**
 
 Run: `php artisan test --filter=PayrollPaymentHistoryTest`
 Expected: FAIL con `Route [payroll-payments.index] not defined`.
 
-- [ ] **Step 3: Agrega `index` al controlador**
+- [x] **Step 3: Agrega `index` al controlador**
 
 En `app/Http/Controllers/PayrollPaymentController.php` suma los imports:
 
@@ -4016,7 +4016,12 @@ Y agrega el método `index` **antes** de `store`:
             // Un rango invertido devuelve un error de validacion en vez de
             // una lista vacia sin explicacion, igual que los filtros de
             // movimientos de Fase 4.
-            'to' => ['nullable', 'string', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/', 'gte:from'],
+            //
+            // after_or_equal, no gte: gte compara por longitud de cadena
+            // cuando el valor no es numerico, y 'YYYY-MM' siempre mide 7
+            // caracteres, asi que gte:from nunca rechazaria nada.
+            // after_or_equal si interpreta ambos lados como fecha.
+            'to' => ['nullable', 'string', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/', 'after_or_equal:from'],
             'voided' => ['nullable', 'boolean'],
         ]);
 
@@ -4078,7 +4083,7 @@ En `routes/web.php` agrega la ruta **antes** de la de anulación:
     Route::get('/pagos', [PayrollPaymentController::class, 'index'])->name('payroll-payments.index');
 ```
 
-- [ ] **Step 4: Escribe la pantalla**
+- [x] **Step 4: Escribe la pantalla**
 
 `resources/js/Pages/PayrollPayments/Index.jsx`:
 
@@ -4235,7 +4240,7 @@ export default function Index({ payments, filters, sellers, isManager }) {
 
 > La columna del desprendible y el botón *Exportar Excel* llegan en las Tareas 12 y 13.
 
-- [ ] **Step 5: Agrega la entrada al sidebar**
+- [x] **Step 5: Agrega la entrada al sidebar**
 
 En `resources/js/Components/AppSidebar.jsx`, suma `ReceiptText` a los iconos y agrega dentro del grupo Finanzas, después de *Nómina*:
 
@@ -4256,12 +4261,12 @@ Y cambia la condición del grupo para que un vendedor también lo vea:
                 {(can.viewExpenses || can.viewPayroll || can.viewPayrollPayments) && (
 ```
 
-- [ ] **Step 6: Corre la prueba**
+- [x] **Step 6: Corre la prueba**
 
 Run: `php artisan test --filter=PayrollPaymentHistoryTest`
 Expected: PASS (7 pruebas).
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add app/Http/Controllers/PayrollPaymentController.php resources/js/Pages/PayrollPayments routes/web.php resources/js/Components/AppSidebar.jsx tests/Feature/PayrollPaymentHistoryTest.php

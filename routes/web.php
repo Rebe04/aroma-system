@@ -105,6 +105,7 @@ Route::middleware('auth')->group(function () {
     Route::put('/nomina/{user}/configuracion', [CompensationProfileController::class, 'update'])->name('compensation.update');
 
     Route::post('/nomina/{user}/pagar', [PayrollPaymentController::class, 'store'])->name('payroll-payments.store');
+    Route::get('/pagos', [PayrollPaymentController::class, 'index'])->name('payroll-payments.index');
     Route::patch('/pagos/{payrollPayment}/anular', [PayrollPaymentVoidController::class, 'update'])->name('payroll-payments.void');
 
     Route::get('/ajustes', [SettingController::class, 'edit'])->name('settings.edit');

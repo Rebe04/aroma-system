@@ -8,6 +8,7 @@ import {
     LayoutDashboard,
     Layers,
     PackagePlus,
+    ReceiptText,
     ScrollText,
     Settings,
     ShoppingCart,
@@ -143,7 +144,7 @@ export default function AppSidebar() {
                     </SidebarGroup>
                 )}
 
-                {(can.viewExpenses || can.viewPayroll) && (
+                {(can.viewExpenses || can.viewPayroll || can.viewPayrollPayments) && (
                     <SidebarGroup>
                         <SidebarGroupLabel>Finanzas</SidebarGroupLabel>
                         <SidebarMenu>
@@ -152,6 +153,14 @@ export default function AppSidebar() {
                             )}
                             {can.viewPayroll && (
                                 <NavLink href={route('payroll.index')} icon={HandCoins} label="Nómina" active={isActive('/nomina')} />
+                            )}
+                            {can.viewPayrollPayments && (
+                                <NavLink
+                                    href={route('payroll-payments.index')}
+                                    icon={ReceiptText}
+                                    label={can.viewPayroll ? 'Pagos' : 'Mis pagos'}
+                                    active={isActive('/pagos')}
+                                />
                             )}
                         </SidebarMenu>
                     </SidebarGroup>
