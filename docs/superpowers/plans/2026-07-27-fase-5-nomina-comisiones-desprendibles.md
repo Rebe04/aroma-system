@@ -1332,7 +1332,7 @@ Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
 - Consumes: `PayCycle::bounds()` (Tarea 1).
 - Produces: `Sale::subtotalsByUser(string $cycle, ?int $userId = null): Collection` — colección `[user_id => float]` con la suma de `subtotal` de cada vendedor dentro del ciclo. Sin `$userId` devuelve a todos.
 
-- [ ] **Step 1: Escribe la prueba**
+- [x] **Step 1: Escribe la prueba**
 
 `tests/Feature/PayrollSalesTest.php`:
 
@@ -1416,12 +1416,12 @@ it('returns an empty collection for a cycle with no sales', function () {
 });
 ```
 
-- [ ] **Step 2: Corre la prueba y verifica que falla**
+- [x] **Step 2: Corre la prueba y verifica que falla**
 
 Run: `php artisan test --filter=PayrollSalesTest`
 Expected: FAIL con `Call to undefined method App\Models\Sale::subtotalsByUser()`.
 
-- [ ] **Step 3: Agrega el método a `Sale`**
+- [x] **Step 3: Agrega el método a `Sale`**
 
 En `app/Models/Sale.php`, suma estos imports:
 
@@ -1460,12 +1460,12 @@ Y agrega el método al final de la clase, después de `payments()`:
     }
 ```
 
-- [ ] **Step 4: Corre la prueba**
+- [x] **Step 4: Corre la prueba**
 
 Run: `php artisan test --filter=PayrollSalesTest`
 Expected: PASS (6 pruebas).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add app/Models/Sale.php tests/Feature/PayrollSalesTest.php
