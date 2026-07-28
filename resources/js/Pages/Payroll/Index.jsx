@@ -1,6 +1,6 @@
 import { Link, router } from '@inertiajs/react';
 import { useState } from 'react';
-import { AlertTriangle, Ban, HandCoins, Settings2, Wallet } from 'lucide-react';
+import { AlertTriangle, Ban, FileDown, HandCoins, Settings2, Wallet } from 'lucide-react';
 import AppLayout from '@/Layouts/AppLayout';
 import PageHeader from '@/Components/PageHeader';
 import EmptyState from '@/Components/EmptyState';
@@ -126,6 +126,13 @@ export default function Index({ cycle, cycleOptions, rows, pendingCycles }) {
                                             {row.status === 'pendiente' && (
                                                 <Button variant="ghost" size="sm" onClick={() => setPaying(row)}>
                                                     <Wallet className="size-4" />Pagar
+                                                </Button>
+                                            )}
+                                            {row.status === 'pagado' && (
+                                                <Button variant="ghost" size="sm" asChild>
+                                                    <a href={route('payroll-payments.stub', row.payment.id)} target="_blank" rel="noopener">
+                                                        <FileDown className="size-4" />Desprendible
+                                                    </a>
                                                 </Button>
                                             )}
                                             {row.status === 'pagado' && (

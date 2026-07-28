@@ -1,10 +1,11 @@
 import { router } from '@inertiajs/react';
-import { ReceiptText } from 'lucide-react';
+import { FileDown, ReceiptText } from 'lucide-react';
 import AppLayout from '@/Layouts/AppLayout';
 import PageHeader from '@/Components/PageHeader';
 import EmptyState from '@/Components/EmptyState';
 import Pagination from '@/Components/DataTable/Pagination';
 import { Badge } from '@/Components/ui/badge';
+import { Button } from '@/Components/ui/button';
 import { Card, CardContent } from '@/Components/ui/card';
 import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
@@ -107,6 +108,7 @@ export default function Index({ payments, filters, sellers, isManager }) {
                                         <TableHead className="text-right">Pagado</TableHead>
                                         <TableHead className="text-right">Diferencia</TableHead>
                                         <TableHead>Fecha</TableHead>
+                                        <TableHead className="w-12"><span className="sr-only">Desprendible</span></TableHead>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
@@ -133,6 +135,13 @@ export default function Index({ payments, filters, sellers, isManager }) {
                                                 {payment.is_voided && payment.void_reason && (
                                                     <span className="block text-xs text-danger">Anulado: {payment.void_reason}</span>
                                                 )}
+                                            </TableCell>
+                                            <TableCell>
+                                                <Button variant="ghost" size="icon" asChild aria-label={`Descargar el desprendible ${payment.folio}`}>
+                                                    <a href={route('payroll-payments.stub', payment.id)} target="_blank" rel="noopener">
+                                                        <FileDown className="size-4" />
+                                                    </a>
+                                                </Button>
                                             </TableCell>
                                         </TableRow>
                                     ))}

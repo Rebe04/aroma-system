@@ -4704,7 +4704,7 @@ Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
 - Consumes: `PayrollPayment`, `Branding::current()`, `PayCycle::label()`, `PayrollPaymentPolicy::view`.
 - Produces: ruta `payroll-payments.stub` (`GET /pagos/{payrollPayment}/desprendible`), respuesta `application/pdf`.
 
-- [ ] **Step 1: Instala dompdf**
+- [x] **Step 1: Instala dompdf**
 
 ```bash
 composer require barryvdh/laravel-dompdf
@@ -4712,7 +4712,7 @@ composer require barryvdh/laravel-dompdf
 
 Es PHP puro y no necesita nada instalado en el servidor. La alternativa de mejor tipografía (Browsershot) exige Node y Chromium en producción, un costo de despliegue que un desprendible de nómina no justifica. Se autodescubre: no hay que registrar el service provider.
 
-- [ ] **Step 2: Escribe la prueba**
+- [x] **Step 2: Escribe la prueba**
 
 `tests/Feature/PayStubTest.php`:
 
@@ -4784,12 +4784,12 @@ it('renders the frozen breakdown and not a fresh calculation', function () {
 });
 ```
 
-- [ ] **Step 3: Corre la prueba y verifica que falla**
+- [x] **Step 3: Corre la prueba y verifica que falla**
 
 Run: `php artisan test --filter=PayStubTest`
 Expected: FAIL con `Route [payroll-payments.stub] not defined`.
 
-- [ ] **Step 4: Escribe la vista**
+- [x] **Step 4: Escribe la vista**
 
 `resources/views/pdf/pay-stub.blade.php`. dompdf no entiende flexbox ni grid: se maqueta con tablas y estilos en línea, que es lo natural para este documento.
 
@@ -4933,7 +4933,7 @@ Expected: FAIL con `Route [payroll-payments.stub] not defined`.
 </html>
 ```
 
-- [ ] **Step 5: Escribe el controlador y la ruta**
+- [x] **Step 5: Escribe el controlador y la ruta**
 
 `app/Http/Controllers/PayStubController.php`:
 
@@ -4973,7 +4973,7 @@ En `routes/web.php` agrega el import `use App\Http\Controllers\PayStubController
     Route::get('/pagos/{payrollPayment}/desprendible', [PayStubController::class, 'show'])->name('payroll-payments.stub');
 ```
 
-- [ ] **Step 6: Agrega los enlaces de descarga**
+- [x] **Step 6: Agrega los enlaces de descarga**
 
 En `resources/js/Pages/PayrollPayments/Index.jsx`:
 
@@ -5008,12 +5008,12 @@ En `resources/js/Pages/Payroll/Index.jsx`, suma `FileDown` a los iconos y agrega
                                             )}
 ```
 
-- [ ] **Step 7: Corre la prueba**
+- [x] **Step 7: Corre la prueba**
 
 Run: `php artisan test --filter=PayStubTest`
 Expected: PASS (6 pruebas).
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```bash
 git add composer.json composer.lock app/Http/Controllers/PayStubController.php resources/views/pdf routes/web.php resources/js/Pages tests/Feature/PayStubTest.php
