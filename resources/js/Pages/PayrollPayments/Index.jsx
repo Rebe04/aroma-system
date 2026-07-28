@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { FileDown, ReceiptText } from 'lucide-react';
+import { FileDown, ReceiptText, Sheet } from 'lucide-react';
 import AppLayout from '@/Layouts/AppLayout';
 import PageHeader from '@/Components/PageHeader';
 import EmptyState from '@/Components/EmptyState';
@@ -33,6 +33,13 @@ export default function Index({ payments, filters, sellers, isManager }) {
                 description={isManager
                     ? 'Todo lo que se le ha pagado a cada vendedor.'
                     : 'Lo que has recibido, ciclo por ciclo.'}
+                action={isManager ? (
+                    <Button variant="outline" asChild>
+                        <a href={route('payroll-payments.export', filters)}>
+                            <Sheet className="size-4" />Exportar Excel
+                        </a>
+                    </Button>
+                ) : null}
             />
 
             <Card className="rounded-lg">

@@ -5040,7 +5040,7 @@ Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
 - Consumes: `PayrollPayment`, `Branding::current()`, `PayCycle::label()`, `PayrollPaymentPolicy::export`.
 - Produces: ruta `payroll-payments.export` (`GET /pagos/exportar`), descarga `.xlsx` con los mismos filtros del historial.
 
-- [ ] **Step 1: Instala maatwebsite/excel**
+- [x] **Step 1: Instala maatwebsite/excel**
 
 ```bash
 composer require maatwebsite/excel
@@ -5050,7 +5050,7 @@ Arrastra PhpSpreadsheet, que exige las extensiones `ext-zip` y `ext-xml`. Vienen
 
 Es lo que permite cumplir el requisito de fondo —que el archivo no sea una tabla cruda— porque da anchos de columna, formato de moneda, celdas combinadas, filas alternadas, panel congelado y configuración de impresión.
 
-- [ ] **Step 2: Escribe la prueba**
+- [x] **Step 2: Escribe la prueba**
 
 `tests/Feature/PayrollExportTest.php`:
 
@@ -5111,12 +5111,12 @@ it('forbids a seller from exporting', function () {
 });
 ```
 
-- [ ] **Step 3: Corre la prueba y verifica que falla**
+- [x] **Step 3: Corre la prueba y verifica que falla**
 
 Run: `php artisan test --filter=PayrollExportTest`
 Expected: FAIL con `Route [payroll-payments.export] not defined`.
 
-- [ ] **Step 4: Escribe las hojas**
+- [x] **Step 4: Escribe las hojas**
 
 `app/Exports/PayrollReportExport.php`:
 
@@ -5409,7 +5409,7 @@ class SheetStyle
 
 > El color `1F2937` del encabezado es un gris oscuro neutro. Si quieres el color de marca del sistema, cambia la constante `HEADER_BG` — está en un solo sitio a propósito.
 
-- [ ] **Step 5: Escribe el controlador y la ruta**
+- [x] **Step 5: Escribe el controlador y la ruta**
 
 `app/Http/Controllers/PayrollExportController.php`:
 
@@ -5506,7 +5506,7 @@ En `routes/web.php` agrega el import `use App\Http\Controllers\PayrollExportCont
     Route::get('/pagos/exportar', [PayrollExportController::class, 'show'])->name('payroll-payments.export');
 ```
 
-- [ ] **Step 6: Agrega el botón**
+- [x] **Step 6: Agrega el botón**
 
 En `resources/js/Pages/PayrollPayments/Index.jsx`, suma `Sheet` a los iconos y pasa el botón al `PageHeader`:
 
@@ -5526,12 +5526,12 @@ En `resources/js/Pages/PayrollPayments/Index.jsx`, suma `Sheet` a los iconos y p
             />
 ```
 
-- [ ] **Step 7: Corre la prueba**
+- [x] **Step 7: Corre la prueba**
 
 Run: `php artisan test --filter=PayrollExportTest`
 Expected: PASS (4 pruebas).
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```bash
 git add composer.json composer.lock app/Exports app/Http/Controllers/PayrollExportController.php routes/web.php resources/js/Pages/PayrollPayments/Index.jsx tests/Feature/PayrollExportTest.php

@@ -11,6 +11,7 @@ use App\Http\Controllers\InventoryLogController;
 use App\Http\Controllers\InventoryRestockController;
 use App\Http\Controllers\PaymentMethodController;
 use App\Http\Controllers\PayrollController;
+use App\Http\Controllers\PayrollExportController;
 use App\Http\Controllers\PayrollPaymentController;
 use App\Http\Controllers\PayrollPaymentVoidController;
 use App\Http\Controllers\PayStubController;
@@ -107,6 +108,7 @@ Route::middleware('auth')->group(function () {
 
     Route::post('/nomina/{user}/pagar', [PayrollPaymentController::class, 'store'])->name('payroll-payments.store');
     Route::get('/pagos', [PayrollPaymentController::class, 'index'])->name('payroll-payments.index');
+    Route::get('/pagos/exportar', [PayrollExportController::class, 'show'])->name('payroll-payments.export');
     Route::get('/pagos/{payrollPayment}/desprendible', [PayStubController::class, 'show'])->name('payroll-payments.stub');
     Route::patch('/pagos/{payrollPayment}/anular', [PayrollPaymentVoidController::class, 'update'])->name('payroll-payments.void');
 
