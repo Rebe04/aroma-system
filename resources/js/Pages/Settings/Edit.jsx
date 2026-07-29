@@ -46,8 +46,12 @@ export default function Edit({ settings, alcoholOptions, pheromoneOptions, logoU
 
     const submit = (e) => {
         e.preventDefault();
-        form.transform((payload) => ({ ...payload, _method: 'patch' }))
-            .post(route('settings.update'), { preserveScroll: true, forceFormData: true });
+        // transform() no devuelve el formulario, asi que se configura aparte
+        // del envio. La ruta es PATCH, pero el logo obliga a mandar
+        // multipart, y eso solo viaja por POST con el metodo suplantado.
+        form.transform((payload) => ({ ...payload, _method: 'patch' }));
+
+        form.post(route('settings.update'), { preserveScroll: true, forceFormData: true });
     };
 
     return (

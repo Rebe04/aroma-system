@@ -59,10 +59,15 @@ export default function Compensation({ seller, profile, typeOptions, tierTypeOpt
 
     const submit = (e) => {
         e.preventDefault();
+        // transform() guarda la funcion y no devuelve el formulario, asi que
+        // no se puede encadenar el envio: hay que configurarlo y despues
+        // llamar a put por separado.
         form.transform((payload) => ({
             ...payload,
             tier_type: payload.tier_type === NO_TIERS ? null : payload.tier_type,
-        })).put(route('compensation.update', seller.id), { preserveScroll: true });
+        }));
+
+        form.put(route('compensation.update', seller.id), { preserveScroll: true });
     };
 
     return (
