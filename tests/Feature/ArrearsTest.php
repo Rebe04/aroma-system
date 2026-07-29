@@ -131,6 +131,19 @@ it('keeps owing an active seller past their last month of work', function () {
     expect(Arrears::forSeller($seller))->toBe(['2026-07', '2026-06', '2026-05', '2026-04']);
 });
 
+it('reads the scheme date in Bogota time, not UTC', function () {
+    $seller = User::factory()->create(['role' => Role::Vendedor]);
+    $profile = CompensationProfile::factory()->commission()->for($seller)->create();
+    // 2 a.m. UTC del 1 de agosto son las 9 p.m. del 31 de julio en Bogota:
+    // el esquema se escribio en julio, asi que rige desde junio.
+    $profile->forceFill(['created_at' => '2026-08-01 02:00:00'])->save();
+
+    workedIn($seller, '2026-03');
+    workedIn($seller, '2026-07');
+
+    expect(Arrears::forSeller($seller))->toBe(['2026-07', '2026-06']);
+});
+
 it('owes nothing to a seller who never worked', function () {
     $seller = User::factory()->create(['role' => Role::Vendedor]);
     CompensationProfile::factory()->commission()->for($seller)->create();
