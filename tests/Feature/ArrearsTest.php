@@ -49,6 +49,11 @@ it('reaches one cycle back from the day the scheme was written, and no further',
 it('owes nothing to a seller with no scheme', function () {
     $seller = User::factory()->create(['role' => Role::Vendedor]);
 
+    // Con rastro sembrado, la lista vacia solo la puede producir la falta de
+    // esquema. Sin el, la prueba tambien pasaria por el guardian de "sin
+    // rastro" y dejaria de aislar lo que dice su nombre.
+    workedIn($seller, '2026-07');
+
     expect(Arrears::forSeller($seller))->toBe([]);
 });
 
