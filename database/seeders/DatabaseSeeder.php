@@ -12,6 +12,10 @@ class DatabaseSeeder extends Seeder
 
         if (app()->environment('local')) {
             $this->call(DemoSeeder::class);
+
+            // Despues de DemoSeeder: reparte a sus vendedores entre las
+            // sucursales que aquel crea.
+            $this->call(PayrollDemoSeeder::class);
         }
     }
 }
