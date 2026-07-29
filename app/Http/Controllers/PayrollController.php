@@ -46,32 +46,20 @@ class PayrollController extends Controller
             ],
             'cycleOptions' => $this->cycleOptions(),
             'rows' => $sellers->map(function (User $seller) use ($sales, $payments, $isOpen): array {
-                $profile = $seller->compensationProfile;
-                $salesTotal = (float) ($sales->get($seller->id) ?? 0);
                 $payment = $payments->get($seller->id);
-                $earnings = $profile === null ? null : Earnings::for($profile, $salesTotal);
 
                 return [
                     'id' => $seller->id,
                     'name' => $seller->name,
                     'branch' => $seller->branch?->name,
                     'is_active' => $seller->is_active,
-                    'scheme' => $profile?->type->label(),
-                    'scheme_tone' => $profile?->type->tone(),
-                    'sales_total' => $salesTotal,
-                    'calculated' => $earnings['total'] ?? null,
-                    'breakdown' => $earnings['breakdown'] ?? null,
-                    'status' => match (true) {
-                        $profile === null => 'sin_configurar',
-                        $payment !== null => 'pagado',
-                        $isOpen => 'en_curso',
-                        default => 'pendiente',
-                    },
-                    'payment' => $payment === null ? null : [
-                        'id' => $payment->id,
-                        'folio' => $payment->folio(),
-                        'paid_amount' => (float) $payment->paid_amount,
-                    ],
+                    ...($payment !== null
+                        ? $this->frozenRow($payment)
+                        : $this->openRow(
+                            $seller->compensationProfile,
+                            (float) ($sales->get($seller->id) ?? 0),
+                            $isOpen,
+                        )),
                 ];
             })->all(),
             'pendingCycles' => Arrears::forSellers($sellers)
@@ -81,6 +69,60 @@ class PayrollController extends Controller
                 ->values()
                 ->all(),
         ]);
+    }
+
+    /**
+     * Lo que dice el pago, no lo que diria el esquema de hoy.
+     *
+     * El esquema pudo cambiar tres veces desde que se liquido, y el
+     * desprendible que ya circulo sigue diciendo lo de aquel dia. Recalcular
+     * aqui es contradecirlo en pantalla: por eso Earnings ni se llama.
+     *
+     * @return array<string, mixed>
+     */
+    private function frozenRow(PayrollPayment $payment): array
+    {
+        return [
+            'scheme' => $payment->compensation_type->label(),
+            'scheme_tone' => $payment->compensation_type->tone(),
+            'sales_total' => (float) $payment->sales_total,
+            'calculated' => (float) $payment->calculated_amount,
+            'breakdown' => $payment->breakdown,
+            'status' => 'pagado',
+            'payment' => [
+                'id' => $payment->id,
+                'folio' => $payment->folio(),
+                'paid_amount' => (float) $payment->paid_amount,
+            ],
+        ];
+    }
+
+    /**
+     * Lo que se le debe segun el esquema vigente.
+     *
+     * Sin pago no hay nada congelado, asi que el esquema de hoy es lo unico
+     * que el sistema sabe del ciclo. Un pago anulado no llega hasta aqui
+     * porque la consulta de index() ya lo filtro con live().
+     *
+     * @return array<string, mixed>
+     */
+    private function openRow(?CompensationProfile $profile, float $salesTotal, bool $isOpen): array
+    {
+        $earnings = $profile === null ? null : Earnings::for($profile, $salesTotal);
+
+        return [
+            'scheme' => $profile?->type->label(),
+            'scheme_tone' => $profile?->type->tone(),
+            'sales_total' => $salesTotal,
+            'calculated' => $earnings['total'] ?? null,
+            'breakdown' => $earnings['breakdown'] ?? null,
+            'status' => match (true) {
+                $profile === null => 'sin_configurar',
+                $isOpen => 'en_curso',
+                default => 'pendiente',
+            },
+            'payment' => null,
+        ];
     }
 
     /**

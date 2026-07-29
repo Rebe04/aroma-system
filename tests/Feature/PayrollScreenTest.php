@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\CommissionType;
+use App\Enums\CompensationType;
 use App\Enums\Role;
 use App\Models\CommissionTier;
 use App\Models\CompensationProfile;
@@ -138,4 +139,103 @@ it('leaves deleted sellers out', function () {
 it('forbids a seller', function () {
     $this->actingAs(User::factory()->create(['role' => Role::Vendedor]))
         ->get(route('payroll.index'))->assertForbidden();
+});
+
+it('keeps a paid cycle showing the amount it was paid with', function () {
+    $seller = User::factory()->create(['role' => Role::Vendedor]);
+    CompensationProfile::factory()->fixed(1200000, null)->for($seller)->create();
+
+    PayrollPayment::factory()->create([
+        'user_id' => $seller->id,
+        'cycle' => '2026-07',
+        'compensation_type' => CompensationType::Fixed,
+        'sales_total' => 7100000,
+        'base_salary' => 1200000,
+        'commission_total' => 0,
+        'calculated_amount' => 1200000,
+        'paid_amount' => 1200000,
+        'breakdown' => [['concepto' => 'Salario base', 'detalle' => null, 'monto' => 1200000.0]],
+    ]);
+
+    // Le suben el sueldo en agosto. Julio ya se pago y el desprendible que
+    // recibio dice 1.200.000: la tabla tiene que decir lo mismo.
+    $seller->compensationProfile->update(['base_salary' => 1500000]);
+
+    $this->actingAs($this->admin)->get(route('payroll.index'))
+        ->assertInertia(fn ($page) => $page
+            ->where('rows.0.calculated', money(1200000))
+            ->has('rows.0.breakdown', 1));
+});
+
+it('keeps a paid cycle showing the scheme it was paid under', function () {
+    $seller = User::factory()->create(['role' => Role::Vendedor]);
+    CompensationProfile::factory()->commission()->for($seller)->create();
+
+    PayrollPayment::factory()->create([
+        'user_id' => $seller->id,
+        'cycle' => '2026-07',
+        'compensation_type' => CompensationType::Commission,
+    ]);
+
+    // Lo pasan a salario fijo en agosto: julio se liquido por comision.
+    $seller->compensationProfile->update(['type' => CompensationType::Fixed]);
+
+    $this->actingAs($this->admin)->get(route('payroll.index'))
+        ->assertInertia(fn ($page) => $page
+            ->where('rows.0.scheme', 'Comisión')
+            ->where('rows.0.scheme_tone', 'info'));
+});
+
+it('shows the calculated amount of a paid cycle, not what was handed over', function () {
+    $seller = User::factory()->create(['role' => Role::Vendedor]);
+    CompensationProfile::factory()->fixed(1300000, null)->for($seller)->create();
+
+    // Se le adelantaron 105.000 a mitad de mes y se descontaron al liquidar.
+    PayrollPayment::factory()->create([
+        'user_id' => $seller->id,
+        'cycle' => '2026-07',
+        'calculated_amount' => 1405000,
+        'paid_amount' => 1300000,
+        'note' => 'Adelanto entregado el 15 en efectivo.',
+    ]);
+
+    $this->actingAs($this->admin)->get(route('payroll.index'))
+        ->assertInertia(fn ($page) => $page
+            ->where('rows.0.calculated', money(1405000))
+            ->where('rows.0.payment.paid_amount', money(1300000)));
+});
+
+it('takes the sales of a paid cycle from the payment', function () {
+    $seller = User::factory()->create(['role' => Role::Vendedor]);
+    CompensationProfile::factory()->commission()->for($seller)->create();
+
+    PayrollPayment::factory()->create([
+        'user_id' => $seller->id,
+        'cycle' => '2026-07',
+        'sales_total' => 8900000,
+    ]);
+
+    // Una venta que aparece despues de liquidar no puede mover el ciclo ya
+    // pagado: se cobrara en el siguiente.
+    sellerSale($seller, 500000, '2026-07-20 15:00:00');
+
+    $this->actingAs($this->admin)->get(route('payroll.index'))
+        ->assertInertia(fn ($page) => $page->where('rows.0.sales_total', money(8900000)));
+});
+
+it('goes back to recalculating once the payment is voided', function () {
+    $seller = User::factory()->create(['role' => Role::Vendedor]);
+    CompensationProfile::factory()->fixed(1500000, null)->for($seller)->create();
+
+    PayrollPayment::factory()->voided()->create([
+        'user_id' => $seller->id,
+        'cycle' => '2026-07',
+        'calculated_amount' => 1200000,
+    ]);
+
+    // Anulado es como si no existiera: vuelve a valer el esquema vigente.
+    $this->actingAs($this->admin)->get(route('payroll.index'))
+        ->assertInertia(fn ($page) => $page
+            ->where('rows.0.status', 'pendiente')
+            ->where('rows.0.calculated', money(1500000)));
 });
