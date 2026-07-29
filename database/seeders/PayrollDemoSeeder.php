@@ -23,8 +23,13 @@ use Illuminate\Database\Seeder;
 
 /**
  * Vendedores con la nomina en todos los estados que sabe pintar la pantalla:
- * sin configurar, en curso, pendiente de pago y pagado, mas un pago con
- * ajuste justificado y otro anulado.
+ * sin configurar, en curso, pendiente de pago, pagado, antes del esquema y
+ * sin actividad, mas un pago con ajuste justificado y otro anulado.
+ *
+ * Los dos ultimos estados no salen solos: hay que sembrar a alguien
+ * configurado despues de haber empezado a vender, y a alguien que se fue y
+ * dejo de dejar rastro. Sin ellos, la ventana de trabajo que decide la mora
+ * no se puede ver corriendo el seeder.
  *
  * Siembra tres ciclos cerrados hacia atras y el mes en curso. Las ventas
  * llevan fecha propia y retrocedida: PayCycle recorta por created_at, asi
@@ -67,6 +72,7 @@ class PayrollDemoSeeder extends Seeder
                 'name' => $spec['name'],
                 'email' => $spec['email'],
                 'branch_id' => $branches[$index % count($branches)]->id,
+                'is_active' => $spec['is_active'] ?? true,
             ]);
 
             $this->sell($seller, $cycles, $spec['sales'], $index, $cashMethodId);
@@ -75,7 +81,7 @@ class PayrollDemoSeeder extends Seeder
                 continue;
             }
 
-            $profile = $this->configure($seller, $spec['profile'], $cycles[0]);
+            $profile = $this->configure($seller, $spec['profile'], $cycles[$spec['configured'] ?? 0]);
 
             $this->settle($actor, $seller, $profile, $cycles, $spec['cycles']);
         }
@@ -151,15 +157,20 @@ class PayrollDemoSeeder extends Seeder
     }
 
     /**
-     * El esquema de pago del vendedor, fechado en el ciclo mas viejo.
+     * El esquema de pago del vendedor, fechado en el ciclo que le toque.
      *
      * La pantalla cuenta los ciclos por cobrar desde que el esquema existe:
      * con un created_at de hoy, ningun mes anterior apareceria pendiente y
-     * la mitad de los estados sembrados serian invisibles.
+     * la mitad de los estados sembrados serian invisibles. Por eso casi todo
+     * el elenco se fecha en el ciclo mas viejo.
+     *
+     * La excepcion es el vendedor configurado hace poco, que se fecha en el
+     * mes en curso justamente para que sus meses viejos salgan "Antes del
+     * esquema": es la unica manera de ver esa insignia sin editar la base.
      *
      * @param  array<string, mixed>  $spec
      */
-    private function configure(User $seller, array $spec, string $oldestCycle): CompensationProfile
+    private function configure(User $seller, array $spec, string $writtenIn): CompensationProfile
     {
         $profile = CompensationProfile::create([
             'user_id' => $seller->id,
@@ -180,7 +191,7 @@ class PayrollDemoSeeder extends Seeder
             ]);
         }
 
-        $profile->created_at = PayCycle::bounds($oldestCycle)[0];
+        $profile->created_at = PayCycle::bounds($writtenIn)[0];
         $profile->save();
 
         return $profile->load('tiers');
@@ -193,6 +204,11 @@ class PayrollDemoSeeder extends Seeder
      * nunca la habria dejado pasar, y el arqueo se queda sin desglose por
      * medio de pago aunque el turno si cuadre en total.
      *
+     * Un ciclo en cero no es un dia flojo: es un mes en que el vendedor no
+     * vino. Se salta entero, porque un turno con tres ventas de cero le
+     * dejaria rastro de trabajo y esos son justo los meses que tienen que
+     * salir "Sin actividad".
+     *
      * @param  array<int, string>  $cycles
      * @param  array<int, float>  $targets
      */
@@ -200,6 +216,11 @@ class PayrollDemoSeeder extends Seeder
     {
         foreach ($cycles as $position => $cycle) {
             $target = (float) $targets[$position];
+
+            if ($target <= 0) {
+                continue;
+            }
+
             $moments = $this->moments($cycle, $index);
             $amounts = $this->split($target);
 
@@ -332,6 +353,11 @@ class PayrollDemoSeeder extends Seeder
      * Las ventas van del ciclo mas viejo al mes en curso; los estados, solo
      * de los tres ciclos cerrados.
      *
+     * En 'cycles', 'pendiente' quiere decir "no lo liquides": es el estado
+     * del pago, no la insignia. Un mes sin liquidar puede salir en pantalla
+     * como Pendiente, Antes del esquema o Sin actividad, y eso lo deciden la
+     * fecha del esquema ('configured') y el rastro de ventas ('sales').
+     *
      * @return array<int, array<string, mixed>>
      */
     private function roster(): array
@@ -409,6 +435,37 @@ class PayrollDemoSeeder extends Seeder
                 'profile' => null,
                 'sales' => [7_100_000, 6_400_000, 8_050_000, 3_300_000],
                 'cycles' => [],
+            ],
+            [
+                'name' => 'Laura Cárdenas',
+                'email' => 'laura@aroma.test',
+                // Llevaba meses vendiendo y apenas ahora la configuraron: el
+                // esquema se escribe en el mes en curso, asi que solo rige
+                // desde el ultimo ciclo cerrado. Los dos anteriores salen
+                // "Antes del esquema", que es el caso normal de estrenar la
+                // nomina sobre un POS que ya llevaba tiempo andando.
+                'profile' => [
+                    'type' => CompensationType::Commission,
+                    'commission_rate' => 7,
+                ],
+                'configured' => self::HISTORY,
+                'sales' => [6_800_000, 7_400_000, 6_950_000, 2_700_000],
+                'cycles' => ['pendiente', 'pendiente', 'pendiente'],
+            ],
+            [
+                'name' => 'Sebastián Guzmán',
+                'email' => 'sebastian@aroma.test',
+                // Renuncio: quedo inactivo y su ultima venta fue dos ciclos
+                // atras. El ultimo ciclo cerrado y el mes en curso ya no son
+                // suyos, y la pantalla los marca "Sin actividad" en vez de
+                // seguir cobrandoselos al empleador todos los meses.
+                'profile' => [
+                    'type' => CompensationType::Fixed,
+                    'base_salary' => 1_250_000,
+                ],
+                'is_active' => false,
+                'sales' => [5_600_000, 6_100_000, 0, 0],
+                'cycles' => ['pagado', 'pendiente', 'pendiente'],
             ],
         ];
     }
