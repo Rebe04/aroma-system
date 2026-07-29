@@ -311,7 +311,7 @@ Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>"
   - `Arrears::floor(): string` — el ciclo más viejo que la nómina puede reclamar. Lo usa `PayrollController::cycleOptions()` en la Tarea 4.
   - `Arrears::schemeFloor(CompensationProfile $profile): string` — desde qué ciclo rige un esquema. Lo usa `PayrollController::openRow()` en la Tarea 3.
   - `Arrears::forSeller()` y `Arrears::forSellers()` conservan sus firmas y sus formas de retorno.
-  - `LOOKBACK` pasa de `public` a `private`.
+  - `LOOKBACK` **sigue siendo `public`**. `PayrollController::cycleOptions()` todavía la lee, y ese último uso de afuera se reemplaza en la Tarea 4; volverla privada aquí es un error fatal de PHP que tumba dieciséis pruebas. La Tarea 4 la vuelve `private` cuando el cambio ya sea correcto.
 
 - [ ] **Step 1: Escribir las pruebas que fallan**
 
@@ -432,8 +432,13 @@ use Illuminate\Support\Collection;
  */
 class Arrears
 {
-    /** Hasta doce ciclos atras: mas alla no hay nomina que cobrar. */
-    private const LOOKBACK = 11;
+    /**
+     * Hasta doce ciclos atras: mas alla no hay nomina que cobrar.
+     *
+     * Sigue publica solo hasta que PayrollController::cycleOptions() deje de
+     * leerla, en la Tarea 4. Ahi pasa a privada.
+     */
+    public const LOOKBACK = 11;
 
     /**
      * El ciclo mas viejo que la nomina puede reclamarle a nadie.
@@ -887,6 +892,15 @@ Reemplaza el método entero, docblock incluido:
 ```
 
 Arriba del archivo agrega `use App\Support\WorkTrail;` y borra `use Carbon\CarbonImmutable;`, que queda sin usar. Deja `use App\Models\Sale;`: `subtotalsByUser()` lo sigue necesitando.
+
+Y ahora sí, en `app/Support/Arrears.php`, vuelve `LOOKBACK` privada y quítale del docblock la nota sobre `cycleOptions()`:
+
+```php
+    /** Hasta doce ciclos atras: mas alla no hay nomina que cobrar. */
+    private const LOOKBACK = 11;
+```
+
+Esta línea que acabas de reemplazar era su último lector de afuera. Antes de cambiarla, confirma con `grep -rn "LOOKBACK" app/` que solo queda la propia `Arrears`.
 
 Y en `tests/Feature/PayrollScreenTest.php` vuelve a agregar `use App\Models\Shift;`, que la Tarea 1 quitó y la prueba de los turnos necesita.
 
