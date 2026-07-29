@@ -22,8 +22,14 @@ abstract class TestCase extends BaseTestCase
 
         $connection = config('database.default');
         $database = config("database.connections.{$connection}.database");
+        $url = config("database.connections.{$connection}.url");
 
-        if ($database !== ':memory:') {
+        // Una conexion tambien puede llegar por "url" en vez de "database":
+        // un DB_URL en el entorno le gana a lo que diga phpunit.xml, y sin
+        // esta segunda guarda se colaria igual que el caso de "database".
+        // phpunit.xml deja DB_URL en cadena vacia a proposito, asi que una
+        // cadena vacia cuenta como "sin url", igual que null.
+        if ($database !== ':memory:' || ! in_array($url, [null, ''], true)) {
             throw new RuntimeException(
                 "Las pruebas apuntan a la base '{$database}' por la conexion '{$connection}', "
                 .'no a SQLite en memoria. Corre "php artisan config:clear" antes de seguir: '

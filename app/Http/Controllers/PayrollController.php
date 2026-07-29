@@ -21,7 +21,10 @@ class PayrollController extends Controller
     {
         $this->authorize('viewAny', CompensationProfile::class);
 
-        $cycle = $this->resolveCycle($request->query('cycle'));
+        // query() puede devolver un arreglo con "?cycle[]=x": resolveCycle()
+        // solo sabe leer una cadena o nulo.
+        $requestedCycle = $request->query('cycle');
+        $cycle = $this->resolveCycle(is_string($requestedCycle) ? $requestedCycle : null);
         $isOpen = ! PayCycle::isClosed($cycle);
 
         $sellers = User::query()
@@ -67,6 +70,7 @@ class PayrollController extends Controller
                 ->unique()
                 ->sortDesc()
                 ->values()
+                ->map(fn (string $cycle): array => ['value' => $cycle, 'label' => PayCycle::label($cycle)])
                 ->all(),
         ]);
     }

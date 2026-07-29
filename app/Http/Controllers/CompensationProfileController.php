@@ -27,6 +27,14 @@ class CompensationProfileController extends Controller
 
         $profile = $user->compensationProfile()->with('tiers')->first();
 
+        // Evita que Arrears::forSeller() vuelva a cargar el perfil por la
+        // relacion perezosa: ya lo tenemos aqui mismo.
+        $user->setRelation('compensationProfile', $profile);
+
+        // query() puede devolver un arreglo con "?cycle[]=x": la prop solo
+        // admite una cadena o nulo.
+        $requestedCycle = $request->query('cycle');
+
         return Inertia::render('Payroll/Compensation', [
             'seller' => [
                 'id' => $user->id,
@@ -50,7 +58,7 @@ class CompensationProfileController extends Controller
                 ->map(fn (string $cycle): array => ['value' => $cycle, 'label' => PayCycle::label($cycle)])
                 ->all(),
             // El mes desde el que se entro, para poder volver a el al guardar.
-            'cycle' => $request->query('cycle'),
+            'cycle' => is_string($requestedCycle) ? $requestedCycle : null,
             'typeOptions' => CompensationType::options(),
             'tierTypeOptions' => CommissionType::options(),
             'widgetGloballyOn' => Setting::get('show_earnings_widget', '1') === '1',
@@ -67,10 +75,15 @@ class CompensationProfileController extends Controller
         $action->handle($user, $request->validated());
 
         // Quien estaba revisando abril quiere seguir en abril, no aterrizar en el
-        // ciclo por defecto. Sin ciclo se omite el parametro: una URL con
-        // "?cycle=" vacio no la escribiria nadie a mano.
-        $cycle = $request->query('cycle');
+        // ciclo por defecto. query() puede devolver un arreglo con
+        // "?cycle[]=x", y el redirect solo admite una cadena o nulo.
+        $requestedCycle = $request->query('cycle');
+        $cycle = is_string($requestedCycle) ? $requestedCycle : null;
 
+        // La condicion es explicita, no necesaria: http_build_query() ya omite
+        // las claves con valor nulo por su cuenta, asi que ['cycle' => null]
+        // habria dado la misma URL. Se deja explicita porque decirlo en
+        // codigo es mas claro que confiar en ese detalle de implementacion.
         return redirect()
             ->route('payroll.index', $cycle === null ? [] : ['cycle' => $cycle])
             ->with('success', 'Esquema de pago guardado.');

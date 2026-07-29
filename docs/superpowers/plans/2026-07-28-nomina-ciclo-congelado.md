@@ -800,4 +800,4 @@ Con el seeder de nómina sembrado (`php artisan db:seed --class=PayrollDemoSeede
 3. **El aviso de mora.** Entra a *Configurar* de Mateo Ríos, que debe mayo y junio. Arriba tiene que salir el aviso amarillo nombrando los dos meses.
 4. **Sin mora, sin aviso.** Entra a *Configurar* de Camila Rojas, que está al día. No debe salir aviso.
 5. **Volver al mes.** Parado en abril, entra a *Configurar* de cualquiera y guarda. Tienes que aterrizar de vuelta en abril.
-6. **La anulación.** Anula el pago de junio de Daniela. Junio vuelve a *Pendiente* y su *Calculado* vuelve a moverse con el esquema vigente.
+6. **La anulación.** Anula el pago de mayo de Daniela. Mayo vuelve a *Pendiente* y su *Calculado* vuelve a moverse con el esquema vigente.

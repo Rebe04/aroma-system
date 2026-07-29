@@ -10,6 +10,7 @@ use App\Enums\Role;
 use App\Models\Branch;
 use App\Models\CommissionTier;
 use App\Models\CompensationProfile;
+use App\Models\PaymentMethod;
 use App\Models\PayrollPayment;
 use App\Models\Sale;
 use App\Models\Setting;
@@ -45,14 +46,21 @@ class PayrollDemoSeeder extends Seeder
 
         $actor = $this->actor();
         $branches = $this->branches();
+        $cashMethodId = PaymentMethod::query()->where('name', 'Efectivo')->value('id');
 
         // Del ciclo mas viejo al mes en curso, que va de ultimo.
         $cycles = PayCycle::range(PayCycle::shift(PayCycle::current(), -self::HISTORY), PayCycle::current());
 
         // El desprendible imprime estos dos datos en el encabezado; sin
         // ellos el PDF sale con un hueco que parece un error del generador.
-        Setting::set('business_name', 'Perfumería Aroma');
-        Setting::set('business_nit', '901.456.789-3');
+        // Solo se escriben si faltan: son ajustes del usuario en Settings, y
+        // este seeder no es dueno de pisarlos.
+        if (Setting::get('business_name') === null) {
+            Setting::set('business_name', 'Perfumería Aroma');
+        }
+        if (Setting::get('business_nit') === null) {
+            Setting::set('business_nit', '901.456.789-3');
+        }
 
         foreach ($roster as $index => $spec) {
             $seller = User::factory()->vendedor()->create([
@@ -61,7 +69,7 @@ class PayrollDemoSeeder extends Seeder
                 'branch_id' => $branches[$index % count($branches)]->id,
             ]);
 
-            $this->sell($seller, $cycles, $spec['sales'], $index);
+            $this->sell($seller, $cycles, $spec['sales'], $index, $cashMethodId);
 
             if ($spec['profile'] === null) {
                 continue;
@@ -181,10 +189,14 @@ class PayrollDemoSeeder extends Seeder
     /**
      * Un dia de ventas por ciclo, con su turno cerrado.
      *
+     * Cada venta lleva su linea de pago en efectivo: sin eso, RegisterSale
+     * nunca la habria dejado pasar, y el arqueo se queda sin desglose por
+     * medio de pago aunque el turno si cuadre en total.
+     *
      * @param  array<int, string>  $cycles
      * @param  array<int, float>  $targets
      */
-    private function sell(User $seller, array $cycles, array $targets, int $index): void
+    private function sell(User $seller, array $cycles, array $targets, int $index, ?int $cashMethodId): void
     {
         foreach ($cycles as $position => $cycle) {
             $target = (float) $targets[$position];
@@ -212,12 +224,17 @@ class PayrollDemoSeeder extends Seeder
                     'subtotal' => $amount,
                     'surcharge_total' => 0,
                     'total' => $amount,
+                    'created_at' => $moments[$i],
                 ]);
 
-                // created_at no es fillable, y es justo la columna por la que
-                // PayCycle delimita el ciclo: hay que ponerla aparte.
-                $sale->created_at = $moments[$i];
-                $sale->save();
+                $sale->payments()->create([
+                    'payment_method_id' => $cashMethodId,
+                    'amount' => $amount,
+                    'surcharge_type' => null,
+                    'surcharge_value' => null,
+                    'surcharge_amount' => 0,
+                    'reference' => null,
+                ]);
             }
         }
     }

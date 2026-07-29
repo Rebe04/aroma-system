@@ -115,7 +115,10 @@ it('lists every closed cycle the seller still has unpaid', function () {
 
     // Mayo y julio quedaron sin pagar; junio ya se pago.
     $this->actingAs($this->admin)->get(route('payroll.index'))
-        ->assertInertia(fn ($page) => $page->where('pendingCycles', ['2026-07', '2026-05']));
+        ->assertInertia(fn ($page) => $page->where('pendingCycles', [
+            ['value' => '2026-07', 'label' => 'Julio 2026'],
+            ['value' => '2026-05', 'label' => 'Mayo 2026'],
+        ]));
 });
 
 it('keeps an inactive seller on the payroll', function () {
@@ -238,4 +241,12 @@ it('goes back to recalculating once the payment is voided', function () {
         ->assertInertia(fn ($page) => $page
             ->where('rows.0.status', 'pendiente')
             ->where('rows.0.calculated', money(1500000)));
+});
+
+it('falls back to the last closed cycle when cycle arrives as an array', function () {
+    // Un "?cycle[]=x" desde la URL llega como arreglo: resolveCycle() solo
+    // sabe leer una cadena o nulo, y no puede reventar con un 500 por eso.
+    $this->actingAs($this->admin)->get('/nomina?cycle[]=x')
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('cycle.value', '2026-07'));
 });

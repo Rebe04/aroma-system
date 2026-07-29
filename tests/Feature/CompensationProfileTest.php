@@ -182,7 +182,8 @@ it('warns about the cycles the seller still has unpaid', function () {
             ->has('arrears', 2)
             ->where('arrears.0.value', '2026-07')
             ->where('arrears.0.label', 'Julio 2026')
-            ->where('arrears.1.value', '2026-06'));
+            ->where('arrears.1.value', '2026-06')
+            ->where('arrears.1.label', 'Junio 2026'));
 });
 
 it('warns about nothing when the seller is up to date', function () {

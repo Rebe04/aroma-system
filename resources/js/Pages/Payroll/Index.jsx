@@ -31,9 +31,7 @@ export default function Index({ cycle, cycleOptions, rows, pendingCycles }) {
     const chooseCycle = (value) =>
         router.get(route('payroll.index'), { cycle: value }, { preserveState: true, preserveScroll: true, replace: true });
 
-    const pendingLabels = pendingCycles
-        .map((value) => cycleOptions.find((option) => option.value === value)?.label ?? value)
-        .join(', ');
+    const pendingLabels = pendingCycles.map((pending) => pending.label).join(', ');
 
     const [paying, setPaying] = useState(null);
     const [voiding, setVoiding] = useState(null);
