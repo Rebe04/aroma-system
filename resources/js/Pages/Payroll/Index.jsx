@@ -146,7 +146,7 @@ export default function Index({ cycle, cycleOptions, rows, pendingCycles }) {
                                                 </Button>
                                             )}
                                             <Button variant="ghost" size="sm" asChild>
-                                                <Link href={route('compensation.edit', row.id)}>
+                                                <Link href={route('compensation.edit', { user: row.id, cycle: cycle.value })}>
                                                     <Settings2 className="size-4" />Configurar
                                                 </Link>
                                             </Button>

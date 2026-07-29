@@ -196,3 +196,28 @@ it('warns about nothing when the seller is up to date', function () {
         ->get(route('compensation.edit', $this->seller))
         ->assertInertia(fn ($page) => $page->has('arrears', 0));
 });
+
+it('carries the cycle you came from into the form', function () {
+    $this->actingAs($this->admin)
+        ->get(route('compensation.edit', ['user' => $this->seller, 'cycle' => '2026-04']))
+        ->assertInertia(fn ($page) => $page->where('cycle', '2026-04'));
+});
+
+it('returns to the cycle you came from after saving', function () {
+    $this->actingAs($this->admin)
+        ->put(route('compensation.update', ['user' => $this->seller, 'cycle' => '2026-04']), [
+            'type' => CompensationType::Commission->value,
+            'commission_rate' => '5',
+            'shows_widget' => true,
+        ])->assertRedirect(route('payroll.index', ['cycle' => '2026-04']));
+});
+
+it('returns to the default cycle when it came from nowhere', function () {
+    // Sin ciclo la URL no puede quedar con un "?cycle=" vacio colgando.
+    $this->actingAs($this->admin)
+        ->put(route('compensation.update', $this->seller), [
+            'type' => CompensationType::Commission->value,
+            'commission_rate' => '5',
+            'shows_widget' => true,
+        ])->assertRedirect(route('payroll.index'));
+});

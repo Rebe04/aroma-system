@@ -14,12 +14,13 @@ use App\Models\User;
 use App\Support\Arrears;
 use App\Support\PayCycle;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class CompensationProfileController extends Controller
 {
-    public function edit(User $user): Response
+    public function edit(Request $request, User $user): Response
     {
         $this->authorize('viewAny', CompensationProfile::class);
         $this->ensureSeller($user);
@@ -48,6 +49,8 @@ class CompensationProfileController extends Controller
             'arrears' => collect(Arrears::forSeller($user))
                 ->map(fn (string $cycle): array => ['value' => $cycle, 'label' => PayCycle::label($cycle)])
                 ->all(),
+            // El mes desde el que se entro, para poder volver a el al guardar.
+            'cycle' => $request->query('cycle'),
             'typeOptions' => CompensationType::options(),
             'tierTypeOptions' => CommissionType::options(),
             'widgetGloballyOn' => Setting::get('show_earnings_widget', '1') === '1',
@@ -63,7 +66,14 @@ class CompensationProfileController extends Controller
 
         $action->handle($user, $request->validated());
 
-        return redirect()->route('payroll.index')->with('success', 'Esquema de pago guardado.');
+        // Quien estaba revisando abril quiere seguir en abril, no aterrizar en el
+        // ciclo por defecto. Sin ciclo se omite el parametro: una URL con
+        // "?cycle=" vacio no la escribiria nadie a mano.
+        $cycle = $request->query('cycle');
+
+        return redirect()
+            ->route('payroll.index', $cycle === null ? [] : ['cycle' => $cycle])
+            ->with('success', 'Esquema de pago guardado.');
     }
 
     /**

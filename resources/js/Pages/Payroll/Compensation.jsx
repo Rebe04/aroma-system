@@ -29,7 +29,7 @@ function Field({ id, label, error, hint = null, children }) {
     );
 }
 
-export default function Compensation({ seller, profile, arrears, typeOptions, tierTypeOptions, widgetGloballyOn }) {
+export default function Compensation({ seller, profile, arrears, cycle, typeOptions, tierTypeOptions, widgetGloballyOn }) {
     const form = useForm({
         type: profile?.type ?? 'comision',
         commission_rate: profile?.commission_rate ?? '',
@@ -71,7 +71,7 @@ export default function Compensation({ seller, profile, arrears, typeOptions, ti
             tier_type: payload.tier_type === NO_TIERS ? null : payload.tier_type,
         }));
 
-        form.put(route('compensation.update', seller.id), { preserveScroll: true });
+        form.put(route('compensation.update', { user: seller.id, cycle }), { preserveScroll: true });
     };
 
     return (
