@@ -7,19 +7,16 @@ use App\Models\CompensationProfile;
 use App\Models\PayrollPayment;
 use App\Models\Sale;
 use App\Models\User;
+use App\Support\Arrears;
 use App\Support\Earnings;
 use App\Support\PayCycle;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class PayrollController extends Controller
 {
-    /** Hasta doce ciclos atras: mas alla no hay nomina que cobrar. */
-    private const LOOKBACK = 11;
-
     public function index(Request $request): Response
     {
         $this->authorize('viewAny', CompensationProfile::class);
@@ -77,7 +74,12 @@ class PayrollController extends Controller
                     ],
                 ];
             })->all(),
-            'pendingCycles' => $this->pendingCycles($sellers),
+            'pendingCycles' => Arrears::forSellers($sellers)
+                ->flatten()
+                ->unique()
+                ->sortDesc()
+                ->values()
+                ->all(),
         ]);
     }
 
@@ -105,7 +107,7 @@ class PayrollController extends Controller
     private function cycleOptions(): array
     {
         $current = PayCycle::current();
-        $floor = PayCycle::shift($current, -self::LOOKBACK);
+        $floor = PayCycle::shift($current, -Arrears::LOOKBACK);
         $firstSale = Sale::query()->min('created_at');
 
         if ($firstSale !== null) {
@@ -122,52 +124,5 @@ class PayrollController extends Controller
             ])
             ->values()
             ->all();
-    }
-
-    /**
-     * Ciclos cerrados que algun vendedor todavia tiene sin liquidar, del mas
-     * reciente al mas viejo.
-     *
-     * Cuenta desde el mes en que cada vendedor quedo configurado: antes de
-     * eso no habia nada que pagarle. Un ciclo anulado vuelve a aparecer aqui,
-     * que es exactamente lo que debe pasar.
-     *
-     * @param  Collection<int, User>  $sellers
-     * @return array<int, string>
-     */
-    private function pendingCycles(Collection $sellers): array
-    {
-        $lastClosed = PayCycle::lastClosed();
-        $floor = PayCycle::shift($lastClosed, -self::LOOKBACK);
-
-        $paid = PayrollPayment::query()->live()
-            ->whereIn('user_id', $sellers->pluck('id'))
-            ->get(['user_id', 'cycle'])
-            ->map(fn (PayrollPayment $payment): string => "{$payment->user_id}:{$payment->cycle}")
-            ->flip();
-
-        $pending = [];
-
-        foreach ($sellers as $seller) {
-            $profile = $seller->compensationProfile;
-
-            if ($profile === null) {
-                continue;
-            }
-
-            $from = max($floor, $profile->created_at
-                ->setTimezone(config('aroma.timezone'))
-                ->format(PayCycle::FORMAT));
-
-            foreach (PayCycle::range($from, $lastClosed) as $cycle) {
-                if (! $paid->has("{$seller->id}:{$cycle}")) {
-                    $pending[$cycle] = true;
-                }
-            }
-        }
-
-        krsort($pending);
-
-        return array_keys($pending);
     }
 }
