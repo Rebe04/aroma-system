@@ -17,6 +17,15 @@ use Inertia\Response;
 
 class PayrollController extends Controller
 {
+    /**
+     * El piso de la pantalla, resuelto una sola vez por peticion.
+     *
+     * Lo preguntan resolveCycle() y cycleOptions(), y calcularlo cuesta dos
+     * barridos agregados de sales y shifts. El controlador se instancia por
+     * peticion, asi que este recuerdo no sobrevive a la siguiente.
+     */
+    private ?string $floor = null;
+
     public function index(Request $request): Response
     {
         $this->authorize('viewAny', CompensationProfile::class);
@@ -158,45 +167,68 @@ class PayrollController extends Controller
     }
 
     /**
-     * El ciclo pedido, o el ultimo cerrado si viene ausente, mal escrito o en
-     * el futuro. Un mes en curso se acepta: se puede mirar, no liquidar.
+     * El ciclo pedido, o el ciclo por omision si viene ausente, mal escrito,
+     * en el futuro o por debajo del piso. Un mes en curso se acepta: se puede
+     * mirar, no liquidar.
+     *
+     * El piso es el mismo que arma el selector, y eso sostiene el invariante
+     * de la pantalla: el ciclo que se muestra siempre esta entre las opciones
+     * que el selector ofrece. Sin esa atadura, un ?cycle= viejisimo escrito a
+     * mano —o el ultimo cerrado en una instalacion recien estrenada— deja el
+     * <Select> con un value que ningun <SelectItem> iguala, y Radix pinta el
+     * disparador en blanco: la pantalla muestra las filas de un mes sin decir
+     * en ninguna parte cual es.
+     *
+     * Por eso el ciclo por omision es el mayor entre el ultimo cerrado y el
+     * piso. En una instalacion nueva eso deja la pantalla en el mes en curso,
+     * que esta abierto y por tanto no ofrece pagos: correcto.
      */
     private function resolveCycle(?string $requested): string
     {
-        $default = PayCycle::lastClosed();
+        $floor = $this->floor();
+        $default = max(PayCycle::lastClosed(), $floor);
 
         if ($requested === null || preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $requested) !== 1) {
             return $default;
         }
 
-        return $requested > PayCycle::current() ? $default : $requested;
+        return $requested > PayCycle::current() || $requested < $floor ? $default : $requested;
+    }
+
+    /**
+     * El ciclo mas viejo que la pantalla puede abrir.
+     *
+     * Lo pone Arrears y no una constante propia. Las dos profundidades tienen
+     * que ser la misma o el aviso de mora termina nombrando un mes que el
+     * selector no ofrece, que es exactamente lo que pasaba cuando cada uno
+     * contaba desde su propia ancla.
+     *
+     * Y no baja del primer mes con rastro de trabajo: antes de eso el negocio
+     * no habia vendido ni abierto caja.
+     */
+    private function floor(): string
+    {
+        if ($this->floor !== null) {
+            return $this->floor;
+        }
+
+        $floor = Arrears::floor();
+        $first = WorkTrail::firstCycle();
+
+        return $this->floor = $first === null ? $floor : max($floor, $first);
     }
 
     /**
      * Los ciclos que la pantalla puede abrir, del mas nuevo al mas viejo: los
      * doce cerrados que la mora alcanza, mas el mes en curso.
      *
-     * El piso lo pone Arrears y no una constante propia. Las dos
-     * profundidades tienen que ser la misma o el aviso de mora termina
-     * nombrando un mes que el selector no ofrece, que es exactamente lo que
-     * pasaba cuando cada uno contaba desde su propia ancla.
-     *
-     * Y no baja del primer mes con rastro de trabajo: antes de eso el negocio
-     * no habia vendido ni abierto caja.
-     *
      * @return array<int, array{value: string, label: string}>
      */
     private function cycleOptions(): array
     {
         $current = PayCycle::current();
-        $floor = Arrears::floor();
-        $first = WorkTrail::firstCycle();
 
-        if ($first !== null) {
-            $floor = max($floor, $first);
-        }
-
-        return collect(PayCycle::range($floor, $current))
+        return collect(PayCycle::range($this->floor(), $current))
             ->reverse()
             ->map(fn (string $option): array => [
                 'value' => $option,

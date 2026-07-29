@@ -308,6 +308,39 @@ it('offers every cycle the arrears warning can name', function () {
             ->where('cycleOptions.12.value', '2025-08'));
 });
 
+it('opens on a cycle the selector offers, even on a brand new install', function () {
+    // Instalacion recien estrenada: el unico rastro del negocio es un turno
+    // abierto el 3 de agosto y todavia nadie ha vendido. El selector solo
+    // puede ofrecer agosto, asi que abrir en julio dejaria el disparador del
+    // <Select> en blanco y las filas sin mes que las nombre.
+    $seller = User::factory()->create(['role' => Role::Vendedor]);
+    Shift::factory()->for($seller)->create(['opened_at' => '2026-08-03 15:00:00']);
+
+    $props = $this->actingAs($this->admin)->get(route('payroll.index'))
+        ->assertOk()
+        ->viewData('page')['props'];
+
+    expect($props['cycle']['value'])->toBe('2026-08')
+        ->and(array_column($props['cycleOptions'], 'value'))
+        ->toBe(['2026-08'])
+        ->toContain($props['cycle']['value']);
+});
+
+it('falls back to the default cycle for a cycle below the floor', function () {
+    $seller = User::factory()->create(['role' => Role::Vendedor]);
+    workedIn($seller, '2026-06');
+
+    // "?cycle=2019-05" escrito a mano: bien formado y pasado, pero el selector
+    // no baja de junio. Es el mismo trato que recibe un ciclo mal escrito.
+    $props = $this->actingAs($this->admin)->get(route('payroll.index', ['cycle' => '2019-05']))
+        ->assertOk()
+        ->viewData('page')['props'];
+
+    expect($props['cycle']['value'])->toBe('2026-07')
+        ->and(array_column($props['cycleOptions'], 'value'))
+        ->toContain($props['cycle']['value']);
+});
+
 it('reaches a month that only ever had shifts', function () {
     $seller = User::factory()->create(['role' => Role::Vendedor]);
     Shift::factory()->for($seller)->create(['opened_at' => '2026-02-10 15:00:00']);
