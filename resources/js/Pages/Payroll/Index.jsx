@@ -17,6 +17,8 @@ const STATUS = {
     en_curso: { label: 'En curso', className: 'bg-info-soft text-info' },
     pendiente: { label: 'Pendiente', className: 'bg-warning-soft text-warning' },
     pagado: { label: 'Pagado', className: 'bg-success-soft text-success' },
+    sin_actividad: { label: 'Sin actividad', className: 'bg-muted text-muted-foreground' },
+    sin_esquema: { label: 'Antes del esquema', className: 'bg-muted text-muted-foreground' },
     sin_configurar: { label: 'Sin configurar', className: 'bg-muted text-muted-foreground' },
 };
 
@@ -121,7 +123,7 @@ export default function Index({ cycle, cycleOptions, rows, pendingCycles }) {
                                             </Badge>
                                         </TableCell>
                                         <TableCell className="text-right">
-                                            {row.status === 'pendiente' && (
+                                            {row.can_pay && (
                                                 <Button variant="ghost" size="sm" onClick={() => setPaying(row)}>
                                                     <Wallet className="size-4" />Pagar
                                                 </Button>
