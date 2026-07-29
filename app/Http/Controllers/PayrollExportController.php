@@ -26,15 +26,20 @@ class PayrollExportController extends Controller
             // asi que nunca rechazaria nada. after_or_equal interpreta ambos
             // lados como fecha ('2026-07' -> 2026-07-01) y ordena de verdad.
             'to' => ['nullable', 'string', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/', 'after_or_equal:from'],
-            'voided' => ['nullable', 'boolean'],
         ]);
+
+        // Igual que el historial: el booleano se lee con boolean(), que
+        // entiende 1, 0, "true" y "false", y no con la regla de validacion
+        // boolean, que solo acepta 0 y 1 y rechazaba la forma que manda el
+        // navegador.
+        $voided = $request->boolean('voided');
 
         $payments = PayrollPayment::query()
             ->with(['user:id,name', 'paidBy:id,name'])
             ->when(isset($filters['seller']), fn (Builder $query) => $query->where('user_id', $filters['seller']))
             ->when(isset($filters['from']), fn (Builder $query) => $query->where('cycle', '>=', $filters['from']))
             ->when(isset($filters['to']), fn (Builder $query) => $query->where('cycle', '<=', $filters['to']))
-            ->unless($filters['voided'] ?? false, fn (Builder $query) => $query->live())
+            ->unless($voided, fn (Builder $query) => $query->live())
             ->orderBy('cycle')
             ->orderBy('user_id')
             ->get();

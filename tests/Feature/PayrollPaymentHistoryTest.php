@@ -73,6 +73,28 @@ it('exposes the folio, the difference and the void reason', function () {
             ->where('payments.data.0.void_reason', 'Monto equivocado'));
 });
 
+it('understands the voided flag however the browser serialises it', function () {
+    PayrollPayment::factory()->create(['user_id' => $this->ana->id]);
+    PayrollPayment::factory()->voided()->create(['user_id' => $this->ana->id]);
+
+    // Una URL no tiene booleanos. El switch de la pantalla viaja como
+    // "false" o "true" cuando el navegador arma la consulta, y la regla
+    // boolean de Laravel solo acepta 0 y 1: la peticion entera moria en
+    // validacion y volvia con todos los filtros en blanco.
+    $this->actingAs($this->admin)->get(route('payroll-payments.index', ['from' => '2026-01', 'voided' => 'false']))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->has('payments.data', 1)
+            ->where('filters.from', '2026-01')
+            ->where('filters.voided', false));
+
+    $this->actingAs($this->admin)->get(route('payroll-payments.index', ['voided' => 'true']))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->has('payments.data', 2)
+            ->where('filters.voided', true));
+});
+
 it('rejects an inverted cycle range', function () {
     $this->actingAs($this->admin)
         ->get(route('payroll-payments.index', ['from' => '2026-07', 'to' => '2026-05']))

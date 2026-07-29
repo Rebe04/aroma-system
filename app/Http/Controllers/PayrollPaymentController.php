@@ -34,8 +34,15 @@ class PayrollPaymentController extends Controller
             // caracteres, asi que gte:from nunca rechazaria nada.
             // after_or_equal si interpreta ambos lados como fecha.
             'to' => ['nullable', 'string', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/', 'after_or_equal:from'],
-            'voided' => ['nullable', 'boolean'],
         ]);
+
+        // Una URL no tiene booleanos: el switch de "incluir anulados" llega
+        // como 1, 0, "true" o "false" segun quien arme la consulta, y
+        // boolean() entiende todas esas formas. Validarlo con la regla
+        // boolean no servia porque esa regla solo acepta 0 y 1: un "false",
+        // que es lo que serializa el navegador, tumbaba con un redirect la
+        // peticion entera y se llevaba por delante los demas filtros.
+        $voided = $request->boolean('voided');
 
         $payments = PayrollPayment::query()
             ->with(['user:id,name', 'paidBy:id,name'])
@@ -45,7 +52,7 @@ class PayrollPaymentController extends Controller
             ->when($isManager && isset($filters['seller']), fn (Builder $query) => $query->where('user_id', $filters['seller']))
             ->when(isset($filters['from']), fn (Builder $query) => $query->where('cycle', '>=', $filters['from']))
             ->when(isset($filters['to']), fn (Builder $query) => $query->where('cycle', '<=', $filters['to']))
-            ->unless($filters['voided'] ?? false, fn (Builder $query) => $query->live())
+            ->unless($voided, fn (Builder $query) => $query->live())
             ->orderByDesc('cycle')
             ->orderByDesc('id')
             ->paginate(20)
@@ -74,7 +81,7 @@ class PayrollPaymentController extends Controller
                 'seller' => $filters['seller'] ?? null,
                 'from' => $filters['from'] ?? '',
                 'to' => $filters['to'] ?? '',
-                'voided' => (bool) ($filters['voided'] ?? false),
+                'voided' => $voided,
             ],
             'isManager' => $isManager,
             // Lista todos los vendedores, no solo los que tienen pagos: una

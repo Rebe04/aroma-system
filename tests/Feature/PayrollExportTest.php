@@ -49,6 +49,20 @@ it('respects the filters of the history screen', function () {
         ->and(collect($detail)->filter(fn (array $row): bool => ($row[1] ?? null) === 'Juan'))->toHaveCount(0);
 });
 
+it('understands the voided flag however the browser serialises it', function () {
+    PayrollPayment::factory()->create(['user_id' => $this->ana->id]);
+    PayrollPayment::factory()->voided()->create(['user_id' => $this->ana->id]);
+
+    Excel::fake();
+
+    // El enlace de exportar arrastra los mismos filtros de la pantalla, asi
+    // que tiene que aguantar la misma forma del booleano.
+    $this->actingAs($this->admin)->get(route('payroll-payments.export', ['voided' => 'true']))->assertOk();
+
+    // Dos pagos mas la fila de encabezado de la hoja Detalle.
+    Excel::assertDownloaded('nomina.xlsx', fn (PayrollReportExport $export): bool => count($export->sheets()[1]->array()) === 3);
+});
+
 it('forbids a seller from exporting', function () {
     $this->actingAs($this->ana)->get(route('payroll-payments.export'))->assertForbidden();
 });
