@@ -1,6 +1,9 @@
 <?php
 
 use App\Models\PaymentMethod;
+use App\Models\Sale;
+use App\Models\Shift;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -79,4 +82,44 @@ function cashPayment(float $amount): array
 function money(float $expected): Closure
 {
     return fn ($actual): bool => abs((float) $actual - $expected) < 0.005;
+}
+
+/**
+ * Una venta del vendedor en la fecha dada.
+ *
+ * Fija el turno al mismo vendedor a proposito: SaleFactory crea un
+ * Shift::factory() propio y UserFactory nace con rol Vendedor, asi que
+ * dejarlo por defecto sembraria un vendedor fantasma que despues aparece
+ * en la nomina y corre las filas de sitio.
+ *
+ * El turno nace cerrado porque shifts tiene un indice unico parcial que
+ * admite un solo turno abierto por vendedor, y una prueba que siembre dos
+ * ventas de la misma persona reventaria contra el.
+ *
+ * El turno tambien abre en el mismo instante que la venta: el valor por
+ * defecto de la fabrica es "ahora", que bajo travelTo() cae siempre en el
+ * instante de la prueba y no en el ciclo que esta sembrando. WorkTrail lee
+ * opened_at del turno, asi que dejarlo en su valor por defecto contaminaria
+ * el rastro con un ultimo ciclo que no es el que la prueba pidio.
+ */
+function sellerSale(User $seller, float $subtotal, string $createdAt): void
+{
+    Sale::factory()->create([
+        'user_id' => $seller->id,
+        'shift_id' => Shift::factory()->closed()->for($seller)->state(['opened_at' => $createdAt]),
+        'subtotal' => $subtotal,
+        'created_at' => $createdAt,
+    ]);
+}
+
+/**
+ * Rastro de trabajo del vendedor en el ciclo dado, sin importar el monto.
+ *
+ * Desde que la nomina solo reclama meses con rastro, casi toda prueba que
+ * espere una deuda necesita sembrar uno, y el monto rara vez importa. La
+ * fecha cae a mitad de mes para que ningun huso la corra de ciclo.
+ */
+function workedIn(User $seller, string $cycle): void
+{
+    sellerSale($seller, 100000, "{$cycle}-15 15:00:00");
 }

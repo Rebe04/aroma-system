@@ -6,32 +6,12 @@ use App\Enums\Role;
 use App\Models\CommissionTier;
 use App\Models\CompensationProfile;
 use App\Models\PayrollPayment;
-use App\Models\Sale;
-use App\Models\Shift;
 use App\Models\User;
 
 beforeEach(function (): void {
     $this->admin = User::factory()->create(['role' => Role::Admin]);
     $this->travelTo('2026-08-05 15:00:00');
 });
-
-/**
- * Una venta del vendedor en la fecha dada.
- *
- * Fija el turno al mismo vendedor a proposito: SaleFactory crea un
- * Shift::factory() propio y UserFactory nace con rol Vendedor, asi que
- * dejarlo por defecto sembraria un vendedor fantasma que despues aparece
- * en la nomina y corre las filas de sitio.
- */
-function sellerSale(User $seller, float $subtotal, string $createdAt): void
-{
-    Sale::factory()->create([
-        'user_id' => $seller->id,
-        'shift_id' => Shift::factory()->for($seller),
-        'subtotal' => $subtotal,
-        'created_at' => $createdAt,
-    ]);
-}
 
 it('opens on the last closed cycle, not the current month', function () {
     // Si hoy es 5 de agosto, lo que hay por pagar es julio.
