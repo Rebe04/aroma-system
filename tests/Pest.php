@@ -4,6 +4,7 @@ use App\Models\PaymentMethod;
 use App\Models\Sale;
 use App\Models\Shift;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -101,12 +102,22 @@ function money(float $expected): Closure
  * instante de la prueba y no en el ciclo que esta sembrando. WorkTrail lee
  * opened_at del turno, asi que dejarlo en su valor por defecto contaminaria
  * el rastro con un ultimo ciclo que no es el que la prueba pidio.
+ *
+ * Y cierra unas horas despues de abrir, por lo mismo pero al reves: el
+ * closed() de la fabrica cierra en el "ahora" congelado por travelTo(). Hoy
+ * ninguna prueba lo dispara porque la fecha mas tardia que se siembra es
+ * anterior a ese reloj, pero el dia que alguien siembre un ciclo igual o
+ * posterior el turno quedaria cerrado antes de abrir, y la migracion de
+ * shifts no tiene ningun CHECK que lo impida.
  */
 function sellerSale(User $seller, float $subtotal, string $createdAt): void
 {
     Sale::factory()->create([
         'user_id' => $seller->id,
-        'shift_id' => Shift::factory()->closed()->for($seller)->state(['opened_at' => $createdAt]),
+        'shift_id' => Shift::factory()->closed()->for($seller)->state([
+            'opened_at' => $createdAt,
+            'closed_at' => CarbonImmutable::parse($createdAt)->addHours(8),
+        ]),
         'subtotal' => $subtotal,
         'created_at' => $createdAt,
     ]);
