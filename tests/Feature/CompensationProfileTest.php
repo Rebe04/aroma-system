@@ -176,6 +176,9 @@ it('warns about the cycles the seller still has unpaid', function () {
     $profile = CompensationProfile::factory()->commission()->for($this->seller)->create();
     $profile->forceFill(['created_at' => '2026-06-01 12:00:00'])->save();
 
+    workedIn($this->seller, '2026-06');
+    workedIn($this->seller, '2026-07');
+
     $this->actingAs($this->admin)
         ->get(route('compensation.edit', $this->seller))
         ->assertInertia(fn ($page) => $page
@@ -191,6 +194,7 @@ it('warns about nothing when the seller is up to date', function () {
 
     $profile = CompensationProfile::factory()->commission()->for($this->seller)->create();
     $profile->forceFill(['created_at' => '2026-07-01 12:00:00'])->save();
+    workedIn($this->seller, '2026-07');
     PayrollPayment::factory()->create(['user_id' => $this->seller->id, 'cycle' => '2026-07']);
 
     $this->actingAs($this->admin)

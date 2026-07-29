@@ -13,16 +13,20 @@ beforeEach(function (): void {
 });
 
 /**
- * Un vendedor con esquema creado en el ciclo indicado.
+ * Un vendedor con esquema escrito en el ciclo indicado y rastro de trabajo
+ * desde $trailFrom —o desde ese mismo ciclo— hasta julio, el ultimo cerrado.
  *
- * La fecha del perfil importa: Arrears no cobra meses anteriores a que el
- * vendedor tuviera esquema, porque antes de eso no habia nada que pagarle.
+ * El rastro pesa tanto como la fecha del perfil: Arrears solo reclama meses
+ * en que el vendedor vendio o abrio caja.
  */
-function sellerConfiguredSince(string $cycle): User
+function sellerConfiguredSince(string $cycle, ?string $trailFrom = null): User
 {
     $seller = User::factory()->create(['role' => Role::Vendedor]);
     $profile = CompensationProfile::factory()->commission()->for($seller)->create();
     $profile->forceFill(['created_at' => "{$cycle}-01 12:00:00"])->save();
+
+    workedIn($seller, $trailFrom ?? $cycle);
+    workedIn($seller, '2026-07');
 
     return $seller;
 }
@@ -34,8 +38,10 @@ it('lists closed cycles with no live payment, newest first', function () {
     expect(Arrears::forSeller($seller))->toBe(['2026-07', '2026-05']);
 });
 
-it('ignores cycles from before the scheme existed', function () {
-    $seller = sellerConfiguredSince('2026-07');
+it('reaches one cycle back from the day the scheme was written, and no further', function () {
+    // Rastro desde marzo, esquema escrito el 1 de agosto: se le debe julio
+    // —el mes que tenias en la mano al configurarlo— y nada anterior.
+    $seller = sellerConfiguredSince('2026-08', '2026-03');
 
     expect(Arrears::forSeller($seller))->toBe(['2026-07']);
 });
@@ -80,4 +86,49 @@ it('answers the same for many sellers as for one', function () {
 
     expect($many->get($ana->id))->toBe(Arrears::forSeller($ana))
         ->and($many->get($beto->id))->toBe(Arrears::forSeller($beto));
+});
+
+it('ignores cycles from before the seller ever worked', function () {
+    // Configurado desde enero, pero su primera venta fue en junio.
+    $seller = sellerConfiguredSince('2026-01', '2026-06');
+
+    expect(Arrears::forSeller($seller))->toBe(['2026-07', '2026-06']);
+});
+
+it('still owes a month with no work inside the window', function () {
+    // Junio de vacaciones: cero ventas, cero turnos, y el sueldo se paga.
+    $seller = sellerConfiguredSince('2026-04');
+
+    expect(Arrears::forSeller($seller))->toBe(['2026-07', '2026-06', '2026-05', '2026-04']);
+});
+
+it('stops an inactive seller at their last month of work', function () {
+    $seller = User::factory()->create(['role' => Role::Vendedor, 'is_active' => false]);
+    $profile = CompensationProfile::factory()->commission()->for($seller)->create();
+    $profile->forceFill(['created_at' => '2026-04-01 12:00:00'])->save();
+
+    workedIn($seller, '2026-04');
+    workedIn($seller, '2026-05');
+
+    // Se fue en mayo: junio y julio ya no son suyos.
+    expect(Arrears::forSeller($seller))->toBe(['2026-05', '2026-04']);
+});
+
+it('keeps owing an active seller past their last month of work', function () {
+    $seller = User::factory()->create(['role' => Role::Vendedor]);
+    $profile = CompensationProfile::factory()->commission()->for($seller)->create();
+    $profile->forceFill(['created_at' => '2026-04-01 12:00:00'])->save();
+
+    workedIn($seller, '2026-04');
+    workedIn($seller, '2026-05');
+
+    // Sigue contratado: junio y julio de incapacidad se le deben igual.
+    expect(Arrears::forSeller($seller))->toBe(['2026-07', '2026-06', '2026-05', '2026-04']);
+});
+
+it('owes nothing to a seller who never worked', function () {
+    $seller = User::factory()->create(['role' => Role::Vendedor]);
+    CompensationProfile::factory()->commission()->for($seller)->create();
+
+    expect(Arrears::forSeller($seller))->toBe([]);
 });

@@ -91,6 +91,9 @@ it('lists every closed cycle the seller still has unpaid', function () {
     $profile = CompensationProfile::factory()->commission()->for($seller)->create();
     $profile->forceFill(['created_at' => '2026-05-01 12:00:00'])->save();
 
+    workedIn($seller, '2026-05');
+    workedIn($seller, '2026-07');
+
     PayrollPayment::factory()->create(['user_id' => $seller->id, 'cycle' => '2026-06']);
 
     // Mayo y julio quedaron sin pagar; junio ya se pago.

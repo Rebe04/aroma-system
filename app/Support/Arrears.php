@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\CompensationProfile;
 use App\Models\PayrollPayment;
 use App\Models\User;
 use Illuminate\Support\Collection;
@@ -10,13 +11,47 @@ use Illuminate\Support\Collection;
  * Que ciclos cerrados le quedan sin liquidar a un vendedor.
  *
  * Vive aparte del controlador porque lo preguntan dos pantallas: la nomina,
- * para el aviso de ciclos atrasados, y la de configurar el esquema, para
- * advertir que cambiarlo ahora mueve la plata de esos meses.
+ * para el aviso de ciclos atrasados y para el estado de cada fila, y la de
+ * configurar el esquema, para advertir que cambiarlo ahora mueve la plata de
+ * esos meses.
+ *
+ * La deuda de un vendedor vive dentro de una ventana. Por abajo, el mas alto
+ * de tres pisos; por arriba, el ultimo ciclo cerrado, salvo que el vendedor ya
+ * no trabaje aqui. Fuera de esa ventana no se le reclama nada.
  */
 class Arrears
 {
     /** Hasta doce ciclos atras: mas alla no hay nomina que cobrar. */
     public const LOOKBACK = 11;
+
+    /**
+     * El ciclo mas viejo que la nomina puede reclamarle a nadie.
+     *
+     * Publico porque el selector de meses tiene que llegar por lo menos hasta
+     * aqui: si ofreciera menos, el aviso de mora podria nombrar un mes que la
+     * pantalla no sabe abrir. Se comparte el piso ya calculado y no la
+     * constante suelta, que es como los dos se separaron la vez pasada.
+     */
+    public static function floor(): string
+    {
+        return PayCycle::shift(PayCycle::lastClosed(), -self::LOOKBACK);
+    }
+
+    /**
+     * Desde que ciclo rige un esquema.
+     *
+     * created_at dice cuando se escribio el esquema, no desde cuando rige, y
+     * uno configura a alguien justamente para liquidarle el mes que tiene en
+     * la mano. Por eso el piso es el ultimo ciclo cerrado de aquel momento y
+     * no el mes en que se guardo.
+     */
+    public static function schemeFloor(CompensationProfile $profile): string
+    {
+        return PayCycle::shift(
+            $profile->created_at->setTimezone(config('aroma.timezone'))->format(PayCycle::FORMAT),
+            -1,
+        );
+    }
 
     /** @return array<int, string> */
     public static function forSeller(User $seller): array
@@ -25,9 +60,9 @@ class Arrears
     }
 
     /**
-     * Indexado por id de vendedor. Resuelve todos los pagos en una consulta;
-     * el perfil sale de la relacion, asi que conviene llegar con
-     * with('compensationProfile') ya cargado.
+     * Indexado por id de vendedor. Resuelve los pagos en una consulta y los
+     * rastros en dos; el perfil sale de la relacion, asi que conviene llegar
+     * con with('compensationProfile') ya cargado.
      *
      * @param  Collection<int, User>  $sellers
      * @return Collection<int, array<int, string>>
@@ -35,7 +70,7 @@ class Arrears
     public static function forSellers(Collection $sellers): Collection
     {
         $lastClosed = PayCycle::lastClosed();
-        $floor = PayCycle::shift($lastClosed, -self::LOOKBACK);
+        $floor = self::floor();
 
         $paid = PayrollPayment::query()->live()
             ->whereIn('user_id', $sellers->pluck('id'))
@@ -43,21 +78,30 @@ class Arrears
             ->map(fn (PayrollPayment $payment): string => "{$payment->user_id}:{$payment->cycle}")
             ->flip();
 
-        return $sellers->mapWithKeys(function (User $seller) use ($paid, $floor, $lastClosed): array {
-            $profile = $seller->compensationProfile;
+        $trails = WorkTrail::spans($sellers);
 
-            if ($profile === null) {
+        return $sellers->mapWithKeys(function (User $seller) use ($paid, $trails, $floor, $lastClosed): array {
+            $profile = $seller->compensationProfile;
+            $trail = $trails->get($seller->id);
+
+            // Sin esquema no hay con que liquidarlo, y sin rastro no trabajo
+            // aqui. Cualquiera de las dos cosas basta para no deberle nada.
+            if ($profile === null || $trail === null) {
                 return [$seller->id => []];
             }
 
-            // Cuenta desde el mes en que el vendedor quedo configurado: antes
-            // de eso no habia nada que pagarle.
-            $from = max($floor, $profile->created_at
-                ->setTimezone(config('aroma.timezone'))
-                ->format(PayCycle::FORMAT));
+            $from = max($floor, self::schemeFloor($profile), $trail['first']);
 
+            // Al que sigue trabajando no se le baja el techo: unas vacaciones
+            // no lo sacan de la nomina. Al que ya no esta, la mora se le
+            // detiene en su ultimo mes trabajado. is_active no tiene fecha,
+            // asi que dice si el vendedor se fue y el rastro dice cuando.
+            $to = $seller->is_active ? $lastClosed : min($lastClosed, $trail['last']);
+
+            // range() devuelve vacio cuando los extremos vienen al reves, que
+            // es justo lo que pasa si el piso supera al techo.
             $owed = array_filter(
-                PayCycle::range($from, $lastClosed),
+                PayCycle::range($from, $to),
                 fn (string $cycle): bool => ! $paid->has("{$seller->id}:{$cycle}"),
             );
 
