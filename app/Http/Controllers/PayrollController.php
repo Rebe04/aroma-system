@@ -41,6 +41,11 @@ class PayrollController extends Controller
             ->get()
             ->keyBy('user_id');
 
+        // Una sola lista de deuda para las dos mitades de la pantalla: el
+        // aviso de arriba y el estado de cada fila. Que salgan de la misma
+        // fuente es lo que les impide contradecirse.
+        $owed = Arrears::forSellers($sellers);
+
         return Inertia::render('Payroll/Index', [
             'cycle' => [
                 'value' => $cycle,
@@ -48,7 +53,7 @@ class PayrollController extends Controller
                 'is_open' => $isOpen,
             ],
             'cycleOptions' => $this->cycleOptions(),
-            'rows' => $sellers->map(function (User $seller) use ($sales, $payments, $isOpen): array {
+            'rows' => $sellers->map(function (User $seller) use ($sales, $payments, $owed, $cycle, $isOpen): array {
                 $payment = $payments->get($seller->id);
 
                 return [
@@ -61,11 +66,13 @@ class PayrollController extends Controller
                         : $this->openRow(
                             $seller->compensationProfile,
                             (float) ($sales->get($seller->id) ?? 0),
+                            $cycle,
                             $isOpen,
+                            in_array($cycle, $owed->get($seller->id, []), true),
                         )),
                 ];
             })->all(),
-            'pendingCycles' => Arrears::forSellers($sellers)
+            'pendingCycles' => $owed
                 ->flatten()
                 ->unique()
                 ->sortDesc()
@@ -93,6 +100,7 @@ class PayrollController extends Controller
             'calculated' => (float) $payment->calculated_amount,
             'breakdown' => $payment->breakdown,
             'status' => 'pagado',
+            'can_pay' => false,
             'payment' => [
                 'id' => $payment->id,
                 'folio' => $payment->folio(),
@@ -108,10 +116,23 @@ class PayrollController extends Controller
      * que el sistema sabe del ciclo. Un pago anulado no llega hasta aqui
      * porque la consulta de index() ya lo filtro con live().
      *
+     * El estado no lo decide esta funcion: lo decide $isOwed, que sale de la
+     * misma lista que alimenta el aviso de ciclos atrasados. Cuando el ciclo
+     * queda fuera de esa lista hay que decir por que, y una sola etiqueta
+     * mentiria: "Sin actividad" con ochocientos mil pesos en la columna de
+     * ventas es falso. Por eso el mes anterior al esquema se separa, y va
+     * primero: cuando las dos razones coinciden, esa es la que el empleador
+     * puede corregir.
+     *
      * @return array<string, mixed>
      */
-    private function openRow(?CompensationProfile $profile, float $salesTotal, bool $isOpen): array
-    {
+    private function openRow(
+        ?CompensationProfile $profile,
+        float $salesTotal,
+        string $cycle,
+        bool $isOpen,
+        bool $isOwed,
+    ): array {
         $earnings = $profile === null ? null : Earnings::for($profile, $salesTotal);
 
         return [
@@ -123,8 +144,15 @@ class PayrollController extends Controller
             'status' => match (true) {
                 $profile === null => 'sin_configurar',
                 $isOpen => 'en_curso',
-                default => 'pendiente',
+                $isOwed => 'pendiente',
+                $cycle < Arrears::schemeFloor($profile) => 'sin_esquema',
+                default => 'sin_actividad',
             },
+            // Se avisa, no se prohibe: el estado dice que piensa el sistema
+            // del mes, y esto dice que se puede hacer. Un mes fuera de la
+            // ventana se puede liquidar igual, que es como se pagan unas
+            // vacaciones o una incapacidad.
+            'can_pay' => $profile !== null && ! $isOpen,
             'payment' => null,
         ];
     }

@@ -80,6 +80,7 @@ it('shows a paid cycle with its folio', function () {
 it('treats a voided payment as still pending', function () {
     $seller = User::factory()->create(['role' => Role::Vendedor]);
     CompensationProfile::factory()->commission()->for($seller)->create();
+    workedIn($seller, '2026-07');
     PayrollPayment::factory()->voided()->create(['user_id' => $seller->id, 'cycle' => '2026-07']);
 
     $this->actingAs($this->admin)->get(route('payroll.index'))
@@ -104,13 +105,17 @@ it('lists every closed cycle the seller still has unpaid', function () {
         ]));
 });
 
-it('keeps an inactive seller on the payroll', function () {
+it('keeps an inactive seller on the payroll for the month they worked', function () {
     // A alguien que desactivaste el 20 le sigues debiendo el mes.
     $seller = User::factory()->create(['role' => Role::Vendedor, 'is_active' => false]);
     CompensationProfile::factory()->commission()->for($seller)->create();
+    workedIn($seller, '2026-07');
 
     $this->actingAs($this->admin)->get(route('payroll.index'))
-        ->assertInertia(fn ($page) => $page->has('rows', 1)->where('rows.0.is_active', false));
+        ->assertInertia(fn ($page) => $page
+            ->has('rows', 1)
+            ->where('rows.0.is_active', false)
+            ->where('rows.0.status', 'pendiente'));
 });
 
 it('leaves deleted sellers out', function () {
@@ -220,6 +225,7 @@ it('goes back to recalculating once the payment is voided', function () {
     ]);
 
     // Anulado es como si no existiera: vuelve a valer el esquema vigente.
+    workedIn($seller, '2026-07');
     $this->actingAs($this->admin)->get(route('payroll.index'))
         ->assertInertia(fn ($page) => $page
             ->where('rows.0.status', 'pendiente')
@@ -232,4 +238,52 @@ it('falls back to the last closed cycle when cycle arrives as an array', functio
     $this->actingAs($this->admin)->get('/nomina?cycle[]=x')
         ->assertOk()
         ->assertInertia(fn ($page) => $page->where('cycle.value', '2026-07'));
+});
+
+it('shows a month from before the scheme as out of its reach', function () {
+    $seller = User::factory()->create(['role' => Role::Vendedor]);
+    CompensationProfile::factory()->commission()->for($seller)->create();
+
+    // Vendio en marzo, pero el esquema se escribio hoy, 5 de agosto: marzo
+    // nunca estuvo cubierto.
+    sellerSale($seller, 900000, '2026-03-15 15:00:00');
+
+    $this->actingAs($this->admin)->get(route('payroll.index', ['cycle' => '2026-03']))
+        ->assertInertia(fn ($page) => $page
+            ->where('rows.0.status', 'sin_esquema')
+            ->where('rows.0.sales_total', money(900000))
+            ->where('rows.0.can_pay', true));
+});
+
+it('shows a month with no work as without activity', function () {
+    $seller = User::factory()->create(['role' => Role::Vendedor, 'is_active' => false]);
+    $profile = CompensationProfile::factory()->commission()->for($seller)->create();
+    $profile->forceFill(['created_at' => '2026-05-01 12:00:00'])->save();
+
+    // Se fue en mayo: julio ya no es suyo. Pero el boton sigue ahi, porque se
+    // avisa y no se prohibe.
+    workedIn($seller, '2026-05');
+
+    $this->actingAs($this->admin)->get(route('payroll.index'))
+        ->assertInertia(fn ($page) => $page
+            ->where('rows.0.status', 'sin_actividad')
+            ->where('rows.0.can_pay', true));
+});
+
+it('offers no payment on a cycle already paid', function () {
+    $seller = User::factory()->create(['role' => Role::Vendedor]);
+    CompensationProfile::factory()->commission()->for($seller)->create();
+    PayrollPayment::factory()->create(['user_id' => $seller->id, 'cycle' => '2026-07']);
+
+    $this->actingAs($this->admin)->get(route('payroll.index'))
+        ->assertInertia(fn ($page) => $page->where('rows.0.can_pay', false));
+});
+
+it('offers no payment on a month still in progress', function () {
+    $seller = User::factory()->create(['role' => Role::Vendedor]);
+    CompensationProfile::factory()->commission()->for($seller)->create();
+    workedIn($seller, '2026-07');
+
+    $this->actingAs($this->admin)->get(route('payroll.index', ['cycle' => '2026-08']))
+        ->assertInertia(fn ($page) => $page->where('rows.0.can_pay', false));
 });
