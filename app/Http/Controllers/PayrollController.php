@@ -10,7 +10,7 @@ use App\Models\User;
 use App\Support\Arrears;
 use App\Support\Earnings;
 use App\Support\PayCycle;
-use Carbon\CarbonImmutable;
+use App\Support\WorkTrail;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -173,21 +173,27 @@ class PayrollController extends Controller
     }
 
     /**
-     * Los doce ciclos mas recientes, del mas nuevo al mas viejo, sin bajar
-     * del mes de la primera venta registrada.
+     * Los ciclos que la pantalla puede abrir, del mas nuevo al mas viejo: los
+     * doce cerrados que la mora alcanza, mas el mes en curso.
+     *
+     * El piso lo pone Arrears y no una constante propia. Las dos
+     * profundidades tienen que ser la misma o el aviso de mora termina
+     * nombrando un mes que el selector no ofrece, que es exactamente lo que
+     * pasaba cuando cada uno contaba desde su propia ancla.
+     *
+     * Y no baja del primer mes con rastro de trabajo: antes de eso el negocio
+     * no habia vendido ni abierto caja.
      *
      * @return array<int, array{value: string, label: string}>
      */
     private function cycleOptions(): array
     {
         $current = PayCycle::current();
-        $floor = PayCycle::shift($current, -Arrears::LOOKBACK);
-        $firstSale = Sale::query()->min('created_at');
+        $floor = Arrears::floor();
+        $first = WorkTrail::firstCycle();
 
-        if ($firstSale !== null) {
-            $floor = max($floor, CarbonImmutable::parse($firstSale)
-                ->setTimezone(config('aroma.timezone'))
-                ->format(PayCycle::FORMAT));
+        if ($first !== null) {
+            $floor = max($floor, $first);
         }
 
         return collect(PayCycle::range($floor, $current))

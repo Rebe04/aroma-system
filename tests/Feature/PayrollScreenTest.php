@@ -6,6 +6,7 @@ use App\Enums\Role;
 use App\Models\CommissionTier;
 use App\Models\CompensationProfile;
 use App\Models\PayrollPayment;
+use App\Models\Shift;
 use App\Models\User;
 
 beforeEach(function (): void {
@@ -286,4 +287,35 @@ it('offers no payment on a month still in progress', function () {
 
     $this->actingAs($this->admin)->get(route('payroll.index', ['cycle' => '2026-08']))
         ->assertInertia(fn ($page) => $page->where('rows.0.can_pay', false));
+});
+
+it('offers every cycle the arrears warning can name', function () {
+    $seller = User::factory()->create(['role' => Role::Vendedor]);
+    $profile = CompensationProfile::factory()->commission()->for($seller)->create();
+    $profile->forceFill(['created_at' => '2024-01-01 12:00:00'])->save();
+
+    // Rastro desde mucho antes del piso de doce meses: la mora llega hasta
+    // agosto de 2025 y el selector tiene que llegar igual de lejos.
+    workedIn($seller, '2024-06');
+    workedIn($seller, '2026-07');
+
+    $this->actingAs($this->admin)->get(route('payroll.index'))
+        ->assertInertia(fn ($page) => $page
+            ->has('pendingCycles', 12)
+            ->where('pendingCycles.11.value', '2025-08')
+            ->has('cycleOptions', 13)
+            ->where('cycleOptions.0.value', '2026-08')
+            ->where('cycleOptions.12.value', '2025-08'));
+});
+
+it('reaches a month that only ever had shifts', function () {
+    $seller = User::factory()->create(['role' => Role::Vendedor]);
+    Shift::factory()->for($seller)->create(['opened_at' => '2026-02-10 15:00:00']);
+
+    // Febrero no tuvo ni una venta, pero alguien abrio la caja: es un mes
+    // trabajado y la pantalla tiene que poder abrirlo.
+    $this->actingAs($this->admin)->get(route('payroll.index'))
+        ->assertInertia(fn ($page) => $page
+            ->has('cycleOptions', 7)
+            ->where('cycleOptions.6.value', '2026-02'));
 });

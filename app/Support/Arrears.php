@@ -22,7 +22,7 @@ use Illuminate\Support\Collection;
 class Arrears
 {
     /** Hasta doce ciclos atras: mas alla no hay nomina que cobrar. */
-    public const LOOKBACK = 11;
+    private const LOOKBACK = 11;
 
     /**
      * El ciclo mas viejo que la nomina puede reclamarle a nadie.
