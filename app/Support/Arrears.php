@@ -64,6 +64,15 @@ class Arrears
      * rastros en dos; el perfil sale de la relacion, asi que conviene llegar
      * con with('compensationProfile') ya cargado.
      *
+     * El techo por inactividad se desactiva al reactivar, y eso es conocido:
+     * a un vendedor que se fue en marzo la mora se le detiene en marzo, pero
+     * si vuelve en julio el techo vuelve a ser lastClosed mientras el piso
+     * sigue siendo su primer rastro historico, asi que la mora reclama otra
+     * vez abril, mayo y junio, meses en que no trabajo. Arreglarlo pide
+     * guardar historia de activacion —una fecha de baja en users—, que el
+     * spec de la ventana de trabajo declara fuera de alcance. Mientras tanto
+     * esos meses se liquidan como cualquier otro: se avisa, no se prohibe.
+     *
      * @param  Collection<int, User>  $sellers
      * @return Collection<int, array<int, string>>
      */

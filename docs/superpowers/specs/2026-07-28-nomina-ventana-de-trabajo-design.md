@@ -132,7 +132,9 @@ Lo demás no cambia: un pago anulado deja el ciclo en la lista, el orden sigue s
 
 El orden de las dos últimas ramas es deliberado: un mes puede estar fuera de la ventana por las dos razones a la vez —anterior al esquema *y* sin ventas— y ahí manda *Antes del esquema*, que es la razón que el empleador puede corregir.
 
-El `default` cubre tres casos y en los tres dice la verdad: el mes sin rastro dentro de la ventana, el mes posterior al último rastro de un vendedor inactivo, y el mes anterior al primer rastro de alguien que ya tenía esquema. Un mes por debajo de `Arrears::floor()` no llega hasta aquí: el selector no lo ofrece, porque su piso nunca baja de ese mismo valor.
+El `default` cubre dos casos y en los dos dice la verdad: el mes posterior al último rastro de un vendedor inactivo, y el mes anterior al primer rastro de alguien que ya tenía esquema. Un mes sin rastro **dentro** de la ventana no llega hasta aquí: por la decisión 2 sigue siendo `pendiente`.
+
+Un mes por debajo del piso tampoco llega: `resolveCycle()` lo descarta y cae al ciclo por omisión, con el mismo piso que arma el selector. La protección es del controlador y no del selector — que el `<Select>` no ofrezca la opción no impide que alguien escriba `?cycle=` a mano.
 
 Ambas filas —congelada y abierta— ganan `can_pay`:
 
@@ -153,6 +155,8 @@ if ($first !== null) {
 ```
 
 El rango va de ahí hasta `PayCycle::current()`. Son trece opciones —los doce ciclos cerrados que la mora alcanza, más el mes en curso— en vez de doce. El docblock cambia en consecuencia.
+
+Ese piso vive en un método privado propio, no dentro de `cycleOptions()`: `resolveCycle()` lo necesita igual, y calcularlo dos veces por su cuenta es reabrir el mismo desfase que este cambio cierra.
 
 `Sale::query()->min('created_at')` sale del método: `WorkTrail::firstCycle()` cubre lo mismo y además los turnos.
 
