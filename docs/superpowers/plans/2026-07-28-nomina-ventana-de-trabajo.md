@@ -51,12 +51,16 @@ Agrega esto al final de `tests/Pest.php`, después de `money()`. Necesita tres `
  * Shift::factory() propio y UserFactory nace con rol Vendedor, asi que
  * dejarlo por defecto sembraria un vendedor fantasma que despues aparece
  * en la nomina y corre las filas de sitio.
+ *
+ * El turno nace cerrado porque shifts tiene un indice unico parcial que
+ * admite un solo turno abierto por vendedor, y una prueba que siembre dos
+ * ventas de la misma persona reventaria contra el.
  */
 function sellerSale(User $seller, float $subtotal, string $createdAt): void
 {
     Sale::factory()->create([
         'user_id' => $seller->id,
-        'shift_id' => Shift::factory()->for($seller),
+        'shift_id' => Shift::factory()->closed()->for($seller),
         'subtotal' => $subtotal,
         'created_at' => $createdAt,
     ]);
@@ -109,7 +113,7 @@ it('spans from the first sale to the last', function () {
 
 it('counts a shift with no sales as work', function () {
     $seller = User::factory()->create();
-    Shift::factory()->for($seller)->create(['opened_at' => '2026-04-10 15:00:00']);
+    Shift::factory()->closed()->for($seller)->create(['opened_at' => '2026-04-10 15:00:00']);
 
     expect(WorkTrail::spans(collect([$seller]))->get($seller->id))
         ->toBe(['first' => '2026-04', 'last' => '2026-04']);
@@ -117,9 +121,9 @@ it('counts a shift with no sales as work', function () {
 
 it('takes the outer edges of sales and shifts together', function () {
     $seller = User::factory()->create();
-    Shift::factory()->for($seller)->create(['opened_at' => '2026-02-10 15:00:00']);
+    Shift::factory()->closed()->for($seller)->create(['opened_at' => '2026-02-10 15:00:00']);
     workedIn($seller, '2026-05');
-    Shift::factory()->for($seller)->create(['opened_at' => '2026-07-10 15:00:00']);
+    Shift::factory()->closed()->for($seller)->create(['opened_at' => '2026-07-10 15:00:00']);
 
     expect(WorkTrail::spans(collect([$seller]))->get($seller->id))
         ->toBe(['first' => '2026-02', 'last' => '2026-07']);
@@ -150,7 +154,7 @@ it('reads the edges in Bogota time, not UTC', function () {
     workedIn($seller, '2026-06');
     Sale::factory()->create([
         'user_id' => $seller->id,
-        'shift_id' => Shift::factory()->for($seller),
+        'shift_id' => Shift::factory()->closed()->for($seller),
         'created_at' => '2026-08-01 04:50:00',
     ]);
 
@@ -826,7 +830,7 @@ it('offers every cycle the arrears warning can name', function () {
 
 it('reaches a month that only ever had shifts', function () {
     $seller = User::factory()->create(['role' => Role::Vendedor]);
-    Shift::factory()->for($seller)->create(['opened_at' => '2026-02-10 15:00:00']);
+    Shift::factory()->closed()->for($seller)->create(['opened_at' => '2026-02-10 15:00:00']);
 
     // Febrero no tuvo ni una venta, pero alguien abrio la caja: es un mes
     // trabajado y la pantalla tiene que poder abrirlo.
