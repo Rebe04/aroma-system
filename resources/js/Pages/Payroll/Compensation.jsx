@@ -1,5 +1,5 @@
 import { useForm } from '@inertiajs/react';
-import { Loader2, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, Loader2, Plus, Trash2 } from 'lucide-react';
 import AppLayout from '@/Layouts/AppLayout';
 import PageHeader from '@/Components/PageHeader';
 import { Button } from '@/Components/ui/button';
@@ -14,6 +14,10 @@ import { Switch } from '@/Components/ui/switch';
 const NO_TIERS = 'ninguno';
 const EMPTY_TIER = { threshold_amount: '', reward_value: '' };
 
+// "mayo 2026 y junio 2026"; con tres o mas, "mayo 2026, junio 2026 y julio 2026".
+const joinLabels = (labels) =>
+    labels.length < 2 ? labels.join('') : `${labels.slice(0, -1).join(', ')} y ${labels.at(-1)}`;
+
 function Field({ id, label, error, hint = null, children }) {
     return (
         <div className="space-y-2">
@@ -25,7 +29,7 @@ function Field({ id, label, error, hint = null, children }) {
     );
 }
 
-export default function Compensation({ seller, profile, typeOptions, tierTypeOptions, widgetGloballyOn }) {
+export default function Compensation({ seller, profile, arrears, typeOptions, tierTypeOptions, widgetGloballyOn }) {
     const form = useForm({
         type: profile?.type ?? 'comision',
         commission_rate: profile?.commission_rate ?? '',
@@ -79,6 +83,20 @@ export default function Compensation({ seller, profile, typeOptions, tierTypeOpt
                 title={`Esquema de pago de ${seller.name}`}
                 description={seller.branch ? `Sucursal ${seller.branch}` : 'Sin sucursal asignada'}
             />
+
+            {arrears.length > 0 && (
+                <div className="mb-4 flex items-start gap-3 rounded-lg border border-warning/40 bg-warning-soft p-4 text-sm text-warning">
+                    <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                    <p>
+                        <strong>
+                            {seller.name} tiene {arrears.length === 1 ? '1 ciclo' : `${arrears.length} ciclos`} sin liquidar
+                        </strong>
+                        : {joinLabels(arrears.map((month) => month.label.toLowerCase()))}. Si cambias el esquema
+                        ahora, {arrears.length === 1 ? 'ese mes se va' : 'esos meses se van'} a liquidar con el
+                        esquema nuevo.
+                    </p>
+                </div>
+            )}
 
             <Card className="rounded-lg">
                 <CardContent className="p-6">
@@ -230,10 +248,16 @@ export default function Compensation({ seller, profile, typeOptions, tierTypeOpt
                             />
                         </div>
 
-                        <Button type="submit" disabled={processing}>
-                            {processing && <Loader2 className="size-4 animate-spin" />}
-                            Guardar esquema
-                        </Button>
+                        <div className="space-y-3">
+                            <Button type="submit" disabled={processing}>
+                                {processing && <Loader2 className="size-4 animate-spin" />}
+                                Guardar esquema
+                            </Button>
+                            <p className="text-xs text-muted-foreground">
+                                Lo que guardes rige de aquí en adelante. Los meses ya pagados conservan el esquema con
+                                el que se liquidaron.
+                            </p>
+                        </div>
                     </form>
                 </CardContent>
             </Card>

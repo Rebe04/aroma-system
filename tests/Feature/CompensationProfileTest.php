@@ -5,6 +5,7 @@ use App\Enums\CompensationType;
 use App\Enums\Role;
 use App\Models\CommissionTier;
 use App\Models\CompensationProfile;
+use App\Models\PayrollPayment;
 use App\Models\User;
 
 beforeEach(function (): void {
@@ -167,4 +168,31 @@ it('renders the form with the saved scheme', function () {
             ->where('seller.name', $this->seller->name)
             ->where('profile.type', 'salario_fijo')
             ->has('profile.tiers', 1));
+});
+
+it('warns about the cycles the seller still has unpaid', function () {
+    $this->travelTo('2026-08-05 15:00:00');
+
+    $profile = CompensationProfile::factory()->commission()->for($this->seller)->create();
+    $profile->forceFill(['created_at' => '2026-06-01 12:00:00'])->save();
+
+    $this->actingAs($this->admin)
+        ->get(route('compensation.edit', $this->seller))
+        ->assertInertia(fn ($page) => $page
+            ->has('arrears', 2)
+            ->where('arrears.0.value', '2026-07')
+            ->where('arrears.0.label', 'Julio 2026')
+            ->where('arrears.1.value', '2026-06'));
+});
+
+it('warns about nothing when the seller is up to date', function () {
+    $this->travelTo('2026-08-05 15:00:00');
+
+    $profile = CompensationProfile::factory()->commission()->for($this->seller)->create();
+    $profile->forceFill(['created_at' => '2026-07-01 12:00:00'])->save();
+    PayrollPayment::factory()->create(['user_id' => $this->seller->id, 'cycle' => '2026-07']);
+
+    $this->actingAs($this->admin)
+        ->get(route('compensation.edit', $this->seller))
+        ->assertInertia(fn ($page) => $page->has('arrears', 0));
 });

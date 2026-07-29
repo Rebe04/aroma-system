@@ -11,6 +11,8 @@ use App\Models\CommissionTier;
 use App\Models\CompensationProfile;
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\Arrears;
+use App\Support\PayCycle;
 use Illuminate\Http\RedirectResponse;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -41,6 +43,11 @@ class CompensationProfileController extends Controller
                     'reward_value' => (float) $tier->reward_value,
                 ])->all(),
             ],
+            // Cambiar el esquema ahora reescribe lo que se le debe por estos meses:
+            // no se prohibe, pero tiene que estar a la vista antes de guardar.
+            'arrears' => collect(Arrears::forSeller($user))
+                ->map(fn (string $cycle): array => ['value' => $cycle, 'label' => PayCycle::label($cycle)])
+                ->all(),
             'typeOptions' => CompensationType::options(),
             'tierTypeOptions' => CommissionType::options(),
             'widgetGloballyOn' => Setting::get('show_earnings_widget', '1') === '1',
