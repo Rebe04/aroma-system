@@ -15,9 +15,22 @@ export default function PosCart({ lines, onRemove, onCheckout, processing }) {
             <ul className="divide-y divide-border/60">
                 {lines.map((l) => (
                     <li key={l.id} className="flex items-start justify-between gap-3 py-3">
-                        <div>
-                            <p className="font-medium">{l.perfume.name}</p>
-                            <p className="text-xs text-muted-foreground">{l.container.name} · {formatOunces(l.ounces)}{l.drops > 0 ? ` · ${l.drops} gotas` : ''}</p>
+                        <div className="min-w-0">
+                            {l.kind === 'product' ? (
+                                <>
+                                    <p className="truncate font-medium">{l.product.name}</p>
+                                    <p className="text-xs text-muted-foreground">
+                                        Producto · {l.quantity} u.{l.product.sku ? ` · ${l.product.sku}` : ''}
+                                    </p>
+                                </>
+                            ) : (
+                                <>
+                                    <p className="truncate font-medium">{l.perfume.name}</p>
+                                    <p className="text-xs text-muted-foreground">
+                                        Decantado · {l.container.name} · {formatOunces(l.ounces)}{l.drops > 0 ? ` · ${l.drops} gotas` : ''}
+                                    </p>
+                                </>
+                            )}
                         </div>
                         <div className="flex items-center gap-2">
                             <span className="tabular-nums font-medium">{formatCurrency(l.lineTotal)}</span>

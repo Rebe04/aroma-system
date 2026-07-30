@@ -6,6 +6,8 @@ use App\Enums\SupplyType;
 use App\Models\InventoryItem;
 use App\Models\PaymentMethod;
 use App\Models\Perfume;
+use App\Models\Product;
+use App\Models\ProductInventoryItem;
 use App\Models\Setting;
 use App\Models\Shift;
 use App\Models\Supply;
@@ -39,6 +41,8 @@ class PosController extends Controller
             ->where('branch_id', $branchId)->pluck('quantity_oz', 'perfume_id');
         $supplyStock = SupplyInventoryItem::query()
             ->where('branch_id', $branchId)->pluck('quantity', 'supply_id');
+        $productStock = ProductInventoryItem::query()
+            ->where('branch_id', $branchId)->pluck('quantity', 'product_id');
         $salesCount = $shift->sales()->count();
         $salesTotal = (float) $shift->sales()->sum('total');
 
@@ -62,6 +66,21 @@ class PosController extends Controller
                 'capacity_ml' => $s->capacity_ml,
                 'image_url' => $s->image_path === null ? null : Storage::disk('public')->url($s->image_path),
                 'quantity' => (float) ($supplyStock[$s->id] ?? 0),
+            ]);
+
+        // Sin commission_per_unit a proposito: es dato de nomina y el POS no
+        // lo necesita para cobrar. Lo que no se envia no se puede inspeccionar
+        // en las herramientas del navegador.
+        $products = Product::query()->active()->with('productType:id,name')
+            ->orderBy('name')->get()
+            ->map(fn (Product $p) => [
+                'id' => $p->id,
+                'sku' => $p->sku,
+                'name' => $p->name,
+                'type' => $p->productType?->name,
+                'price' => (float) $p->price,
+                'image_url' => $p->image_path === null ? null : Storage::disk('public')->url($p->image_path),
+                'quantity' => (int) ($productStock[$p->id] ?? 0),
             ]);
 
         $alcoholId = Setting::get('alcohol_supply_id');
@@ -102,6 +121,7 @@ class PosController extends Controller
             'catalog' => [
                 'perfumes' => $perfumes,
                 'containers' => $containers,
+                'products' => $products,
                 'paymentMethods' => $paymentMethods,
                 'pheromonePricePerDrop' => (float) Setting::get('pheromone_price_per_drop', '0'),
                 'designated' => [
