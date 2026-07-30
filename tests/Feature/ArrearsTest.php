@@ -115,6 +115,10 @@ it('stops an inactive seller at their last month of work', function () {
     workedIn($seller, '2026-04');
     workedIn($seller, '2026-05');
 
+    // Con la baja sellada y ningun regreso: es la forma normal de irse, y no
+    // deja hueco porque no hay entre que y que.
+    $seller->forceFill(['deactivated_at' => '2026-05-20 15:00:00'])->save();
+
     // Se fue en mayo: junio y julio ya no son suyos.
     expect(Arrears::forSeller($seller))->toBe(['2026-05', '2026-04']);
 });
@@ -142,6 +146,78 @@ it('reads the scheme date in Bogota time, not UTC', function () {
     workedIn($seller, '2026-07');
 
     expect(Arrears::forSeller($seller))->toBe(['2026-07', '2026-06']);
+});
+
+it('skips the cycles a seller spent away from the shop', function () {
+    $seller = sellerConfiguredSince('2026-01');
+
+    // Se fue el 20 de febrero y volvio el 10 de junio: marzo, abril y mayo no
+    // los trabajo ni un dia. Febrero y junio si, en parte, y se le reclaman.
+    $seller->forceFill([
+        'deactivated_at' => '2026-02-20 15:00:00',
+        'reactivated_at' => '2026-06-10 15:00:00',
+    ])->save();
+
+    expect(Arrears::forSeller($seller))->toBe(['2026-07', '2026-06', '2026-02', '2026-01']);
+});
+
+it('carves no hole when the switch was flipped and returned the same month', function () {
+    $seller = sellerConfiguredSince('2026-05');
+
+    // Un desliz de cinco minutos: sin esto, un piso puesto en el mes del
+    // regreso le borraria la mora entera y nadie se enteraria.
+    $seller->forceFill([
+        'deactivated_at' => '2026-06-10 09:00:00',
+        'reactivated_at' => '2026-06-10 09:05:00',
+    ])->save();
+
+    expect(Arrears::forSeller($seller))->toBe(['2026-07', '2026-06', '2026-05']);
+});
+
+it('carves no hole when the seller left and returned in consecutive months', function () {
+    $seller = sellerConfiguredSince('2026-04');
+
+    // Ultimo dia de mayo afuera, primero de junio adentro: no hay un solo mes
+    // completo sin trabajar, asi que no falta ninguno.
+    $seller->forceFill([
+        'deactivated_at' => '2026-05-31 15:00:00',
+        'reactivated_at' => '2026-06-01 15:00:00',
+    ])->save();
+
+    expect(Arrears::forSeller($seller))->toBe(['2026-07', '2026-06', '2026-05', '2026-04']);
+});
+
+it('ignores a return older than the departure, because that seller is out again', function () {
+    $seller = User::factory()->create(['role' => Role::Vendedor, 'is_active' => false]);
+    $profile = CompensationProfile::factory()->commission()->for($seller)->create();
+    $profile->forceFill(['created_at' => '2026-01-01 12:00:00'])->save();
+
+    workedIn($seller, '2026-01');
+    workedIn($seller, '2026-05');
+
+    // Volvio en febrero de una primera salida y se fue otra vez en junio. Las
+    // dos fechas se sobreescriben, asi que el hueco viejo ya no consta; quien
+    // lo detiene es el techo, en su ultimo mes trabajado.
+    $seller->forceFill([
+        'reactivated_at' => '2026-02-10 15:00:00',
+        'deactivated_at' => '2026-06-15 15:00:00',
+    ])->save();
+
+    expect(Arrears::forSeller($seller))->toBe(['2026-05', '2026-04', '2026-03', '2026-02', '2026-01']);
+});
+
+it('reads the absence dates in Bogota time, not UTC', function () {
+    $seller = sellerConfiguredSince('2026-01');
+
+    // 2 a.m. UTC del 1 de marzo son las 9 p.m. del 28 de febrero en Bogota:
+    // se fue en febrero, asi que el hueco arranca en marzo. Leyendolo en UTC
+    // arrancaria en abril y marzo volveria a la mora.
+    $seller->forceFill([
+        'deactivated_at' => '2026-03-01 02:00:00',
+        'reactivated_at' => '2026-06-10 15:00:00',
+    ])->save();
+
+    expect(Arrears::forSeller($seller))->toBe(['2026-07', '2026-06', '2026-02', '2026-01']);
 });
 
 it('owes nothing to a seller who never worked', function () {

@@ -17,7 +17,8 @@ use Illuminate\Support\Collection;
  *
  * La deuda de un vendedor vive dentro de una ventana. Por abajo, el mas alto
  * de tres pisos; por arriba, el ultimo ciclo cerrado, salvo que el vendedor ya
- * no trabaje aqui. Fuera de esa ventana no se le reclama nada.
+ * no trabaje aqui. Fuera de esa ventana no se le reclama nada, y adentro le
+ * falta un pedazo si el vendedor se fue y volvio.
  */
 class Arrears
 {
@@ -47,10 +48,7 @@ class Arrears
      */
     public static function schemeFloor(CompensationProfile $profile): string
     {
-        return PayCycle::shift(
-            $profile->created_at->setTimezone(config('aroma.timezone'))->format(PayCycle::FORMAT),
-            -1,
-        );
+        return PayCycle::shift(PayCycle::of($profile->created_at), -1);
     }
 
     /** @return array<int, string> */
@@ -64,14 +62,10 @@ class Arrears
      * rastros en dos; el perfil sale de la relacion, asi que conviene llegar
      * con with('compensationProfile') ya cargado.
      *
-     * El techo por inactividad se desactiva al reactivar, y eso es conocido:
-     * a un vendedor que se fue en marzo la mora se le detiene en marzo, pero
-     * si vuelve en julio el techo vuelve a ser lastClosed mientras el piso
-     * sigue siendo su primer rastro historico, asi que la mora reclama otra
-     * vez abril, mayo y junio, meses en que no trabajo. Arreglarlo pide
-     * guardar historia de activacion —una fecha de baja en users—, que el
-     * spec de la ventana de trabajo declara fuera de alcance. Mientras tanto
-     * esos meses se liquidan como cualquier otro: se avisa, no se prohibe.
+     * Al reactivar a un vendedor el techo vuelve a ser el ultimo ciclo
+     * cerrado mientras el piso sigue siendo su primer rastro historico, o sea
+     * que la ventana se le abre entera. Por eso se le resta la ausencia: es lo
+     * unico que sabe que entre esos dos extremos hubo meses en que no estuvo.
      *
      * @param  Collection<int, User>  $sellers
      * @return Collection<int, array<int, string>>
@@ -103,18 +97,65 @@ class Arrears
 
             // Al que sigue trabajando no se le baja el techo: unas vacaciones
             // no lo sacan de la nomina. Al que ya no esta, la mora se le
-            // detiene en su ultimo mes trabajado. is_active no tiene fecha,
-            // asi que dice si el vendedor se fue y el rastro dice cuando.
+            // detiene en su ultimo mes trabajado y no en la fecha de la baja,
+            // que tambien esta a mano: donde no hay rastro no hay de que
+            // responder, y el boton de pagar sigue vivo por si lo hay.
             $to = $seller->is_active ? $lastClosed : min($lastClosed, $trail['last']);
+
+            $away = self::absence($seller);
 
             // range() devuelve vacio cuando los extremos vienen al reves, que
             // es justo lo que pasa si el piso supera al techo.
             $owed = array_filter(
                 PayCycle::range($from, $to),
-                fn (string $cycle): bool => ! $paid->has("{$seller->id}:{$cycle}"),
+                fn (string $cycle): bool => ! $paid->has("{$seller->id}:{$cycle}")
+                    && ! in_array($cycle, $away, true),
             );
 
             return [$seller->id => array_reverse(array_values($owed))];
         });
+    }
+
+    /**
+     * Los ciclos que el vendedor paso enteros afuera, entre una baja y su
+     * regreso.
+     *
+     * Es un hueco y no un piso a proposito. El mes en que se fue y el mes en
+     * que volvio los trabajo en parte, asi que se le siguen reclamando y el
+     * ajuste sale de pagarle por debajo; los de en medio no los trabajo ni un
+     * dia. Un piso puesto en el mes del regreso borraria tambien el de la
+     * salida.
+     *
+     * De paso ahorra tener que adivinar cuanto silencio es una renuncia y
+     * cuanto unas vacaciones: un interruptor movido por error y devuelto el
+     * mismo mes deja los dos extremos en el mismo ciclo, y entre dos ciclos
+     * iguales no hay nada.
+     *
+     * Solo queda registrada la ultima ausencia, porque las dos fechas se
+     * sobreescriben: a quien se fue y volvio dos veces dentro del alcance se
+     * le descuenta unicamente el hueco mas reciente.
+     *
+     * @return array<int, string>
+     */
+    private static function absence(User $seller): array
+    {
+        // Sin las dos puntas no hay hueco que cerrar: al que todavia esta
+        // afuera lo detiene el techo, y al que nunca se fue no hay que
+        // restarle nada.
+        if ($seller->deactivated_at === null || $seller->reactivated_at === null) {
+            return [];
+        }
+
+        // Un regreso anterior a la baja es la baja mas reciente de alguien que
+        // habia vuelto antes: esta afuera otra vez, y de eso se encarga el
+        // techo.
+        if ($seller->reactivated_at->lessThan($seller->deactivated_at)) {
+            return [];
+        }
+
+        return PayCycle::range(
+            PayCycle::shift(PayCycle::of($seller->deactivated_at), 1),
+            PayCycle::shift(PayCycle::of($seller->reactivated_at), -1),
+        );
     }
 }

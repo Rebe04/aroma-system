@@ -33,10 +33,39 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'last_login_at' => 'datetime',
+            'deactivated_at' => 'datetime',
+            'reactivated_at' => 'datetime',
             'password' => 'hashed',
             'role' => Role::class,
             'is_active' => 'boolean',
         ];
+    }
+
+    /**
+     * Cuando el usuario dejo de trabajar aqui y cuando volvio.
+     *
+     * is_active dice si puede entrar hoy; estas dos dicen desde cuando, que es
+     * lo que la nomina necesita para no reclamarle los meses que estuvo
+     * afuera. Se sellan aqui y no en los controladores porque el interruptor
+     * se mueve desde dos sitios —el de la lista de usuarios y el formulario de
+     * editar— y ninguno de los dos deberia tener que acordarse de esto.
+     *
+     * Solo al actualizar: crear a alguien ya deshabilitado no es una baja, es
+     * un usuario que todavia no empieza.
+     */
+    protected static function booted(): void
+    {
+        static::updating(function (self $user): void {
+            if (! $user->isDirty('is_active')) {
+                return;
+            }
+
+            if ($user->is_active) {
+                $user->reactivated_at = now();
+            } else {
+                $user->deactivated_at = now();
+            }
+        });
     }
 
     /**

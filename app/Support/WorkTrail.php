@@ -74,15 +74,12 @@ class WorkTrail
     /**
      * El ciclo al que pertenece un instante guardado.
      *
-     * La conversion de huso se hace aqui y no en SQL: la aplicacion corre
-     * sobre PostgreSQL y las pruebas sobre SQLite, y sus funciones de fecha no
-     * coinciden. Son dos valores por vendedor y por tabla; convertirlos en PHP
-     * no cuesta nada.
+     * Los agregados llegan por selectRaw, o sea cadenas crudas sin el cast del
+     * modelo: hay que declararles el huso en que estan guardadas antes de que
+     * PayCycle las lleve al del negocio.
      */
     private static function cycleOf(string $at): string
     {
-        return CarbonImmutable::parse($at, 'UTC')
-            ->setTimezone(config('aroma.timezone'))
-            ->format(PayCycle::FORMAT);
+        return PayCycle::of(CarbonImmutable::parse($at, 'UTC'));
     }
 }

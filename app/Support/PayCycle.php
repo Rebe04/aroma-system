@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use Carbon\CarbonImmutable;
+use DateTimeInterface;
 use Illuminate\Support\Str;
 
 /**
@@ -31,6 +32,25 @@ class PayCycle
         $start = self::parse($cycle);
 
         return [$start->utc(), $start->endOfMonth()->utc()];
+    }
+
+    /**
+     * El ciclo al que pertenece un instante guardado.
+     *
+     * La conversion de huso se hace en PHP y no en SQL a proposito: la
+     * aplicacion corre sobre PostgreSQL y las pruebas sobre SQLite, y sus
+     * funciones de fecha no coinciden.
+     *
+     * Vive aqui porque son tres los que preguntan lo mismo —el rastro de
+     * trabajo, desde cuando rige un esquema y cuanto duro la ausencia de un
+     * vendedor— y con una sola copia no hay forma de que a alguna se le
+     * olvide el setTimezone() y termine corriendole el mes a un pago.
+     */
+    public static function of(DateTimeInterface $at): string
+    {
+        return CarbonImmutable::instance($at)
+            ->setTimezone(config('aroma.timezone'))
+            ->format(self::FORMAT);
     }
 
     public static function current(): string

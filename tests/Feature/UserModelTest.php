@@ -72,6 +72,35 @@ it('builds up to two initials from the name', function () {
         ->and(User::factory()->make(['name' => 'ana maria gomez'])->initials())->toBe('AM');
 });
 
+describe('activity timestamps', function () {
+    it('stamps the departure when a user is disabled and the return when they come back', function () {
+        $user = User::factory()->create();
+
+        $this->travelTo('2026-03-20 15:00:00');
+        $user->update(['is_active' => false]);
+
+        $this->travelTo('2026-07-10 15:00:00');
+        $user->update(['is_active' => true]);
+
+        expect($user->fresh()->deactivated_at->toDateString())->toBe('2026-03-20')
+            ->and($user->fresh()->reactivated_at->toDateString())->toBe('2026-07-10');
+    });
+
+    it('leaves both dates alone when is_active is written without changing', function () {
+        $user = User::factory()->create();
+
+        $user->update(['name' => 'Nombre Corregido', 'is_active' => true]);
+
+        expect($user->fresh()->deactivated_at)->toBeNull()
+            ->and($user->fresh()->reactivated_at)->toBeNull();
+    });
+
+    it('does not read a user created disabled as a departure', function () {
+        // Nadie se fue: es alguien que todavia no empieza.
+        expect(User::factory()->inactive()->create()->deactivated_at)->toBeNull();
+    });
+});
+
 describe('canManage', function () {
     it('lets a superadmin manage every other user', function () {
         $actor = User::factory()->superadmin()->create();

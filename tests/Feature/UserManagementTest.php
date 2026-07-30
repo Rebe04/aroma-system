@@ -248,6 +248,23 @@ describe('status toggle', function () {
         expect($target->fresh()->is_active)->toBeTrue();
     });
 
+    it('records the date on both sides of the switch', function () {
+        // De aqui sale la ausencia que la nomina le descuenta al vendedor. La
+        // sella un evento del modelo, asi que hay que probarla por la ruta de
+        // verdad: un update del query builder no dispara eventos y dejaria las
+        // fechas en null sin que ninguna prueba del modelo se entere.
+        $target = User::factory()->create();
+
+        $this->travelTo('2026-03-20 15:00:00');
+        $this->actingAs($this->admin)->patch("/usuarios/{$target->id}/estado");
+
+        $this->travelTo('2026-07-10 15:00:00');
+        $this->actingAs($this->admin)->patch("/usuarios/{$target->id}/estado");
+
+        expect($target->fresh()->deactivated_at->toDateString())->toBe('2026-03-20')
+            ->and($target->fresh()->reactivated_at->toDateString())->toBe('2026-07-10');
+    });
+
     it('refuses to disable oneself', function () {
         $this->actingAs($this->admin)
             ->patch("/usuarios/{$this->admin->id}/estado")

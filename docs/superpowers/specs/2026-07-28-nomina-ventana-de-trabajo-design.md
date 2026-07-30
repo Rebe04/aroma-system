@@ -220,6 +220,20 @@ Y dos que van a seguir pasando diciendo algo que ya no prueban, así que se corr
 ## Fuera de alcance
 
 - **Bloquear `RegisterPayrollPayment`.** Decisión 5. La acción conserva sus tres validaciones de hoy —ciclo cerrado, esquema configurado, sin pago vigente— y no gana ninguna.
-- **Guardar historia de activación.** Agregarle a `users` una columna con la fecha de baja resolvería el techo con más precisión que el último rastro, pero cuesta una migración y un campo más en el formulario de usuarios para un caso que el rastro ya cubre bien.
+- **Guardar historia de activación.** *Esta decisión duró un día: ver «Corrección: la ausencia» al final.* Se declaró fuera de alcance porque el rastro parecía cubrir el caso, y no lo cubría.
 - **Prorratear el sueldo por días trabajados.** Es la Fase 7. Aquí el ajuste sigue siendo manual y justificado.
 - **La pantalla de configurar el esquema.** Su aviso de ciclos en mora lee de `Arrears`, así que hereda la ventana sin tocarla.
+
+## Corrección: la ausencia (2026-07-29)
+
+La ventana dejó un caso mal, y el usuario lo encontró al día siguiente con un caso real: una empleada que dejó de trabajar allí un año y después fue recontratada. `is_active` no tiene fecha, así que volver a habilitar a un vendedor le devuelve el techo al último ciclo cerrado mientras el piso sigue siendo su primer rastro histórico. La ventana se le abre entera y se le reclama el año que estuvo afuera.
+
+**Lo que se agregó:** `users.deactivated_at` y `users.reactivated_at`, selladas por un hook `booted()` en el modelo en cada transición de `is_active`, así que las cubren por igual el interruptor de la lista de usuarios y el formulario de editar. Ninguna es `fillable`.
+
+**La regla: no es un cuarto piso, es un hueco.** Se le restan a la ventana los ciclos **estrictamente entre** el mes de la baja y el mes del regreso. Un piso puesto en el mes del regreso borraría también el mes de la salida, que se trabajó en parte y sí se debe: quien se fue el 15 de junio y volvió el 10 de agosto perdería junio, no solo julio. Y como el hueco es estricto, un interruptor movido por error y devuelto el mismo mes no resta nada — los dos extremos caen en el mismo ciclo y entre dos ciclos iguales no hay nada. No hace falta ningún umbral en ninguna parte.
+
+**Lo que se descartó:** detectar el hueco en el propio rastro de trabajo, sin tocar la base — «K meses seguidos sin ventas ni turnos son una salida». Funciona hacia atrás y aunque nunca se use el interruptor, pero K es una adivinanza, y una incapacidad larga se leería como una renuncia. La fecha de baja es un dato que el administrador ya está entrando; el silencio hay que interpretarlo.
+
+**Lo que sigue fuera de alcance:** una historia completa de activaciones. Las dos columnas se sobreescriben, así que a quien se fue y volvió dos veces dentro de los doce ciclos del tope solo se le descuenta el hueco más reciente. También queda igual el techo del vendedor inactivo, que sigue saliendo del último rastro y no de `deactivated_at`: donde no hay rastro no hay de qué responder, y el botón de *Pagar* sigue vivo.
+
+De paso, la conversión de instante a ciclo se centralizó en `PayCycle::of()`: estaba copiada en `WorkTrail::cycleOf()` y en `Arrears::schemeFloor()`, y la ausencia iba a ser la tercera.
