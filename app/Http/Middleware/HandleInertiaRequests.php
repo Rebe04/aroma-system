@@ -11,6 +11,7 @@ use App\Models\InventoryLog;
 use App\Models\PaymentMethod;
 use App\Models\PayrollPayment;
 use App\Models\Perfume;
+use App\Models\ProductType;
 use App\Models\Setting;
 use App\Models\Shift;
 use App\Models\Supply;
@@ -72,6 +73,11 @@ class HandleInertiaRequests extends Middleware
                         'manageCategories' => $user->can('viewAny', Category::class),
                         'managePaymentMethods' => $user->can('viewAny', PaymentMethod::class),
                         'manageSupplies' => $user->can('viewAny', Supply::class),
+                        // Una sola bandera para las dos pantallas de catalogo
+                        // (Productos y Tipos de producto): son los mismos roles
+                        // y la misma seccion, y dos banderas que siempre se
+                        // mueven juntas son dos sitios donde olvidar una.
+                        'manageProducts' => $user->can('viewAny', ProductType::class),
                         'viewSettings' => $user->can('viewAny', Setting::class),
                         'operatePos' => $user->can('open', Shift::class),
                         'viewShifts' => $user->can('viewAny', Shift::class),

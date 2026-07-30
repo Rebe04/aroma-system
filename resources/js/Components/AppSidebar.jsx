@@ -14,6 +14,7 @@ import {
     ShoppingCart,
     SprayCan,
     Store,
+    Tags,
     UserCircle,
     Users,
     Wallet,
@@ -121,7 +122,7 @@ export default function AppSidebar() {
                     </SidebarGroup>
                 )}
 
-                {(can.viewPerfumes || can.manageCategories || can.manageSupplies || can.viewStock || can.viewInventoryLogs) && (
+                {(can.viewPerfumes || can.manageCategories || can.manageProducts || can.manageSupplies || can.viewStock || can.viewInventoryLogs) && (
                     <SidebarGroup>
                         <SidebarGroupLabel>Inventario</SidebarGroupLabel>
                         <SidebarMenu>
@@ -130,6 +131,9 @@ export default function AppSidebar() {
                             )}
                             {can.manageCategories && (
                                 <NavLink href={route('categories.index')} icon={Layers} label="Categorías" active={isActive('/categorias')} />
+                            )}
+                            {can.manageProducts && (
+                                <NavLink href={route('product-types.index')} icon={Tags} label="Tipos de producto" active={isActive('/tipos-de-producto')} />
                             )}
                             {can.manageSupplies && (
                                 <NavLink href={route('supplies.index')} icon={PackagePlus} label="Insumos" active={isActive('/insumos')} />
