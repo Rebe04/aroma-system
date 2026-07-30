@@ -1,8 +1,16 @@
 <?php
 
+use App\Actions\OpenShift;
+use App\Models\Branch;
+use App\Models\Category;
+use App\Models\InventoryItem;
 use App\Models\PaymentMethod;
+use App\Models\Perfume;
 use App\Models\Sale;
+use App\Models\Setting;
 use App\Models\Shift;
+use App\Models\Supply;
+use App\Models\SupplyInventoryItem;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -133,4 +141,46 @@ function sellerSale(User $seller, float $subtotal, string $createdAt): void
 function workedIn(User $seller, string $cycle): void
 {
     sellerSale($seller, 100000, "{$cycle}-15 15:00:00");
+}
+
+/**
+ * El montaje minimo para vender: sucursal, vendedor con turno abierto, dos
+ * categorias con sus perfumes, dos envases (uno gratis y uno de lujo), el
+ * alcohol y la feromona designados, y stock de todo en la sucursal.
+ *
+ * Vive aqui y no en RegisterSaleTest porque la consumen tres archivos de
+ * prueba mas. Con --parallel cada archivo puede caer en un proceso PHP
+ * distinto, y una funcion declarada en un archivo de prueba no existe en el
+ * proceso del vecino: por eso fallaba con "Call to undefined function".
+ *
+ * @return array{branch: Branch, user: User, perfumeD: Perfume, perfumeN: Perfume, free: Supply, luxury: Supply, alcohol: Supply, pheromone: Supply}
+ */
+function saleFixture(): array
+{
+    $branch = Branch::factory()->create();
+    $user = User::factory()->create(['branch_id' => $branch->id]);
+    app(OpenShift::class)->handle($user, 1000);
+
+    $disenador = Category::create(['name' => 'Diseñador', 'price_per_oz' => 20]);
+    $nicho = Category::create(['name' => 'Nicho', 'price_per_oz' => 30]);
+    $perfumeD = Perfume::factory()->create(['category_id' => $disenador->id]);
+    $perfumeN = Perfume::factory()->create(['category_id' => $nicho->id]);
+
+    $free = Supply::factory()->container(100, 0)->create();
+    $luxury = Supply::factory()->container(100, 1500)->create();
+    $alcohol = Supply::factory()->alcohol()->create(); // litros
+    $pheromone = Supply::factory()->pheromone()->create(); // gotas
+
+    Setting::set('pheromone_price_per_drop', '500');
+    Setting::set('alcohol_supply_id', (string) $alcohol->id);
+    Setting::set('pheromone_supply_id', (string) $pheromone->id);
+
+    InventoryItem::factory()->create(['branch_id' => $branch->id, 'perfume_id' => $perfumeD->id, 'quantity_oz' => 5]);
+    InventoryItem::factory()->create(['branch_id' => $branch->id, 'perfume_id' => $perfumeN->id, 'quantity_oz' => 5]);
+    SupplyInventoryItem::factory()->create(['branch_id' => $branch->id, 'supply_id' => $free->id, 'quantity' => 10]);
+    SupplyInventoryItem::factory()->create(['branch_id' => $branch->id, 'supply_id' => $luxury->id, 'quantity' => 10]);
+    SupplyInventoryItem::factory()->create(['branch_id' => $branch->id, 'supply_id' => $alcohol->id, 'quantity' => 5]);
+    SupplyInventoryItem::factory()->create(['branch_id' => $branch->id, 'supply_id' => $pheromone->id, 'quantity' => 100]);
+
+    return compact('branch', 'user', 'perfumeD', 'perfumeN', 'free', 'luxury', 'alcohol', 'pheromone');
 }

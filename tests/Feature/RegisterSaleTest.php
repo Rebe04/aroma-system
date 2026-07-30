@@ -1,17 +1,12 @@
 <?php
 
-use App\Actions\OpenShift;
 use App\Actions\RegisterSale;
 use App\Enums\OunceSource;
 use App\Enums\SupplyUnit;
-use App\Models\Branch;
-use App\Models\Category;
 use App\Models\InventoryItem;
-use App\Models\Perfume;
 use App\Models\Setting;
 use App\Models\Supply;
 use App\Models\SupplyInventoryItem;
-use App\Models\User;
 use Illuminate\Support\Facades\Log;
 
 // Setting::$memo is a static, process-lifetime cache that RefreshDatabase's
@@ -23,36 +18,6 @@ use Illuminate\Support\Facades\Log;
 afterEach(function (): void {
     (new ReflectionProperty(Setting::class, 'memo'))->setValue(null, null);
 });
-
-function saleFixture(): array
-{
-    $branch = Branch::factory()->create();
-    $user = User::factory()->create(['branch_id' => $branch->id]);
-    app(OpenShift::class)->handle($user, 1000);
-
-    $disenador = Category::create(['name' => 'Diseñador', 'price_per_oz' => 20]);
-    $nicho = Category::create(['name' => 'Nicho', 'price_per_oz' => 30]);
-    $perfumeD = Perfume::factory()->create(['category_id' => $disenador->id]);
-    $perfumeN = Perfume::factory()->create(['category_id' => $nicho->id]);
-
-    $free = Supply::factory()->container(100, 0)->create();
-    $luxury = Supply::factory()->container(100, 1500)->create();
-    $alcohol = Supply::factory()->alcohol()->create(); // litros
-    $pheromone = Supply::factory()->pheromone()->create(); // gotas
-
-    Setting::set('pheromone_price_per_drop', '500');
-    Setting::set('alcohol_supply_id', (string) $alcohol->id);
-    Setting::set('pheromone_supply_id', (string) $pheromone->id);
-
-    InventoryItem::factory()->create(['branch_id' => $branch->id, 'perfume_id' => $perfumeD->id, 'quantity_oz' => 5]);
-    InventoryItem::factory()->create(['branch_id' => $branch->id, 'perfume_id' => $perfumeN->id, 'quantity_oz' => 5]);
-    SupplyInventoryItem::factory()->create(['branch_id' => $branch->id, 'supply_id' => $free->id, 'quantity' => 10]);
-    SupplyInventoryItem::factory()->create(['branch_id' => $branch->id, 'supply_id' => $luxury->id, 'quantity' => 10]);
-    SupplyInventoryItem::factory()->create(['branch_id' => $branch->id, 'supply_id' => $alcohol->id, 'quantity' => 5]);
-    SupplyInventoryItem::factory()->create(['branch_id' => $branch->id, 'supply_id' => $pheromone->id, 'quantity' => 100]);
-
-    return compact('branch', 'user', 'perfumeD', 'perfumeN', 'free', 'luxury', 'alcohol', 'pheromone');
-}
 
 it('prices a line as ounces*perOz + container + drops*perDrop and totals the cart', function () {
     $f = saleFixture();
