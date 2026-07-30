@@ -103,14 +103,20 @@ export default function Show({ shift }) {
                                         <p className="text-lg font-semibold tabular-nums">{formatCurrency(sale.total)}</p>
                                     </div>
 
-                                    {sale.items.length > 0 && (
+                                    {(sale.items.length > 0 || sale.product_items.length > 0) && (
                                         <div className="space-y-2 border-t pt-3 text-sm">
                                             {sale.items.map((item, idx) => (
-                                                <div key={idx} className="flex items-center justify-between text-xs text-muted-foreground">
+                                                <div key={`d-${idx}`} className="flex items-center justify-between text-xs text-muted-foreground">
                                                     <span>
                                                         {item.perfume} • {item.container} • {formatOunces(item.ounces)}
                                                         {item.pheromone_drops > 0 && ` • ${item.pheromone_drops} gotas`}
                                                     </span>
+                                                    <span className="tabular-nums">{formatCurrency(item.line_total)}</span>
+                                                </div>
+                                            ))}
+                                            {sale.product_items.map((item, idx) => (
+                                                <div key={`p-${idx}`} className="flex items-center justify-between text-xs text-muted-foreground">
+                                                    <span>{item.product} • {item.quantity} u. × {formatCurrency(item.unit_price)}</span>
                                                     <span className="tabular-nums">{formatCurrency(item.line_total)}</span>
                                                 </div>
                                             ))}

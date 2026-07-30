@@ -58,7 +58,7 @@ class ShiftController extends Controller
     {
         $this->authorize('view', $shift);
 
-        $shift->load(['user:id,name', 'branch:id,name', 'sales' => fn ($q) => $q->latest('id'), 'sales.items.perfume:id,name', 'sales.items.container:id,name', 'sales.payments.paymentMethod:id,name']);
+        $shift->load(['user:id,name', 'branch:id,name', 'sales' => fn ($q) => $q->latest('id'), 'sales.items.perfume:id,name', 'sales.items.container:id,name', 'sales.productItems.product:id,name', 'sales.payments.paymentMethod:id,name']);
 
         // For open shifts, compute live sales figures from the relationship.
         // For closed shifts, use the persisted arqueo values.
@@ -105,6 +105,12 @@ class ShiftController extends Controller
                         'container' => $i->container?->name ?? '—',
                         'ounces' => (float) $i->ounces,
                         'pheromone_drops' => $i->pheromone_drops,
+                        'line_total' => (float) $i->line_total,
+                    ]),
+                    'product_items' => $sale->productItems->map(fn ($i) => [
+                        'product' => $i->product?->name ?? 'Producto eliminado',
+                        'quantity' => $i->quantity,
+                        'unit_price' => (float) $i->unit_price,
                         'line_total' => (float) $i->line_total,
                     ]),
                 ]),
