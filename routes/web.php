@@ -18,6 +18,9 @@ use App\Http\Controllers\PayStubController;
 use App\Http\Controllers\PerfumeController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\ProductController;
+use App\Http\Controllers\ProductInventoryAdjustmentController;
+use App\Http\Controllers\ProductInventoryController;
+use App\Http\Controllers\ProductRestockController;
 use App\Http\Controllers\ProductTypeController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SaleController;
@@ -105,6 +108,9 @@ Route::middleware('auth')->group(function () {
     Route::post('/stock/insumos/reabastecer', [SupplyRestockController::class, 'store'])->name('supply-inventory.restock');
     Route::post('/stock/insumos/ajustar', [SupplyInventoryAdjustmentController::class, 'store'])->name('supply-inventory.adjust');
     Route::get('/stock/insumos/movimientos', [SupplyInventoryLogController::class, 'index'])->name('supply-inventory-logs.index');
+    Route::get('/stock/productos', [ProductInventoryController::class, 'index'])->name('product-inventory.index');
+    Route::post('/stock/productos/reabastecer', [ProductRestockController::class, 'store'])->name('product-inventory.restock');
+    Route::post('/stock/productos/ajustar', [ProductInventoryAdjustmentController::class, 'store'])->name('product-inventory.adjust');
 
     Route::resource('gastos', ExpenseController::class)
         ->parameters(['gastos' => 'expense'])

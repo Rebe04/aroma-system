@@ -3,6 +3,7 @@ import { Link } from '@inertiajs/react';
 const TABS = [
     { key: 'extractos', label: 'Extractos', route: 'inventory.index' },
     { key: 'insumos', label: 'Insumos', route: 'supply-inventory.index' },
+    { key: 'productos', label: 'Productos', route: 'product-inventory.index' },
 ];
 
 export default function StockTabs({ active, branchId }) {

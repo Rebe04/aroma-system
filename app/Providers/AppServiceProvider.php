@@ -9,6 +9,7 @@ use App\Models\InventoryItem;
 use App\Models\InventoryLog;
 use App\Models\Perfume;
 use App\Models\Product;
+use App\Models\ProductInventoryItem;
 use App\Models\ProductType;
 use App\Models\Sale;
 use App\Models\Setting;
@@ -23,6 +24,7 @@ use App\Policies\ExpensePolicy;
 use App\Policies\InventoryItemPolicy;
 use App\Policies\InventoryLogPolicy;
 use App\Policies\PerfumePolicy;
+use App\Policies\ProductInventoryItemPolicy;
 use App\Policies\ProductPolicy;
 use App\Policies\ProductTypePolicy;
 use App\Policies\SalePolicy;
@@ -66,6 +68,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(SupplyInventoryLog::class, SupplyInventoryLogPolicy::class);
         Gate::policy(Product::class, ProductPolicy::class);
         Gate::policy(ProductType::class, ProductTypePolicy::class);
+        Gate::policy(ProductInventoryItem::class, ProductInventoryItemPolicy::class);
 
         Vite::prefetch(concurrency: 3);
     }

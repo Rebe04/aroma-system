@@ -6,14 +6,17 @@ import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
 import { Textarea } from '@/Components/ui/textarea';
 
-// kind: 'extract' | 'supply'
+// kind: 'extract' | 'supply' | 'product'
 export default function AdjustStockDialog({ kind, branchId, item, onClose }) {
-    const isExtract = kind === 'extract';
-    const routeName = isExtract ? 'inventory.adjust' : 'supply-inventory.adjust';
-    const idField = isExtract ? 'perfume_id' : 'supply_id';
-    const idValue = isExtract ? item.perfume_id : item.supply_id;
-    const step = isExtract ? '0.01' : '0.001';
-    const unit = isExtract ? 'oz' : item.unit_abbr;
+    const CONFIG = {
+        extract: { routeName: 'inventory.adjust', idField: 'perfume_id', step: '0.01', unit: 'oz' },
+        supply: { routeName: 'supply-inventory.adjust', idField: 'supply_id', step: '0.001', unit: item.unit_abbr },
+        // Las unidades no se parten: step entero y sin abreviatura de unidad.
+        product: { routeName: 'product-inventory.adjust', idField: 'product_id', step: '1', unit: 'unidades' },
+    };
+
+    const { routeName, idField, step, unit } = CONFIG[kind];
+    const idValue = item[idField];
 
     const form = useForm({ branch_id: branchId, [idField]: idValue, quantity: '', reason: '' });
 
