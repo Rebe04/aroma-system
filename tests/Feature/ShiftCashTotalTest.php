@@ -18,7 +18,7 @@ it('expects only the cash portion in the drawer', function () {
     // Subtotal 40: 25 en efectivo, 15 por transferencia.
     app(RegisterSale::class)->handle($f['user'], [
         ['container_id' => $f['free']->id, 'perfume_id' => $f['perfumeD']->id, 'ounces' => 2, 'pheromone_drops' => 0],
-    ], [
+    ], [], [
         ['payment_method_id' => $cash, 'amount' => 25],
         ['payment_method_id' => $transfer, 'amount' => 15],
     ]);
@@ -38,7 +38,7 @@ it('counts a cash surcharge as money in the drawer', function () {
 
     app(RegisterSale::class)->handle($f['user'], [
         ['container_id' => $f['free']->id, 'perfume_id' => $f['perfumeD']->id, 'ounces' => 2, 'pheromone_drops' => 0],
-    ], [
+    ], [], [
         ['payment_method_id' => $cashWithFee->id, 'amount' => 40],
     ]);
 
@@ -55,7 +55,7 @@ it('does not change an old arqueo when a method stops counting as cash', functio
 
     app(RegisterSale::class)->handle($f['user'], [
         ['container_id' => $f['free']->id, 'perfume_id' => $f['perfumeD']->id, 'ounces' => 2, 'pheromone_drops' => 0],
-    ], cashPayment(40));
+    ], [], cashPayment(40));
 
     $shift = Shift::where('user_id', $f['user']->id)->firstOrFail();
     $closed = app(CloseShift::class)->handle($f['user'], $shift, 1040, null);
@@ -72,7 +72,7 @@ it('breaks the shift down by payment method in POS order', function () {
 
     app(RegisterSale::class)->handle($f['user'], [
         ['container_id' => $f['free']->id, 'perfume_id' => $f['perfumeD']->id, 'ounces' => 2, 'pheromone_drops' => 0],
-    ], [
+    ], [], [
         ['payment_method_id' => $cash, 'amount' => 20],
         ['payment_method_id' => $card, 'amount' => 20, 'reference' => '001'],
     ]);

@@ -24,7 +24,7 @@ it('prices a line as ounces*perOz + container + drops*perDrop and totals the car
     $result = app(RegisterSale::class)->handle($f['user'], [
         ['container_id' => $f['free']->id, 'perfume_id' => $f['perfumeD']->id, 'ounces' => 2, 'pheromone_drops' => 0],       // 2*20 + 0 + 0 = 40
         ['container_id' => $f['luxury']->id, 'perfume_id' => $f['perfumeN']->id, 'ounces' => 1, 'pheromone_drops' => 3],     // 1*30 + 1500 + 1500 = 3030
-    ], cashPayment(3070));
+    ], [], cashPayment(3070));
 
     $sale = $result['sale'];
     expect((float) $sale->total)->toBe(3070.00)
@@ -38,7 +38,7 @@ it('deducts extract ounces, container units, alcohol fill and pheromone drops', 
     $f = saleFixture();
     $result = app(RegisterSale::class)->handle($f['user'], [
         ['container_id' => $f['free']->id, 'perfume_id' => $f['perfumeD']->id, 'ounces' => 2, 'pheromone_drops' => 3],
-    ], cashPayment(1540));
+    ], [], cashPayment(1540));
 
     // extract: 5 - 2 = 3 oz
     expect((float) InventoryItem::where('perfume_id', $f['perfumeD']->id)->first()->quantity_oz)->toBe(3.00);
@@ -57,7 +57,7 @@ it('never blocks and leaves stock negative, reporting shortages', function () {
     $f = saleFixture();
     $result = app(RegisterSale::class)->handle($f['user'], [
         ['container_id' => $f['free']->id, 'perfume_id' => $f['perfumeD']->id, 'ounces' => 9, 'pheromone_drops' => 0],
-    ], cashPayment(180));
+    ], [], cashPayment(180));
     expect((float) InventoryItem::where('perfume_id', $f['perfumeD']->id)->first()->quantity_oz)->toBe(-4.00)
         ->and($result['shortages'])->toContain($f['perfumeD']->name);
 });
@@ -67,7 +67,7 @@ it('aggregates a repeated perfume and container into single deductions and one l
     app(RegisterSale::class)->handle($f['user'], [
         ['container_id' => $f['free']->id, 'perfume_id' => $f['perfumeD']->id, 'ounces' => 1, 'pheromone_drops' => 0],
         ['container_id' => $f['free']->id, 'perfume_id' => $f['perfumeD']->id, 'ounces' => 1, 'pheromone_drops' => 0],
-    ], cashPayment(40));
+    ], [], cashPayment(40));
     $item = InventoryItem::where('perfume_id', $f['perfumeD']->id)->first();
     expect((float) $item->quantity_oz)->toBe(3.00) // 5 - (1+1)
         ->and($item->logs()->count())->toBe(1);
@@ -79,7 +79,7 @@ it('omits alcohol and pheromone deduction when not designated', function () {
     Setting::set('pheromone_supply_id', null);
     app(RegisterSale::class)->handle($f['user'], [
         ['container_id' => $f['free']->id, 'perfume_id' => $f['perfumeD']->id, 'ounces' => 2, 'pheromone_drops' => 5],
-    ], cashPayment(2540));
+    ], [], cashPayment(2540));
     expect((float) SupplyInventoryItem::where('supply_id', $f['alcohol']->id)->first()->quantity)->toBe(5.0)
         ->and((float) SupplyInventoryItem::where('supply_id', $f['pheromone']->id)->first()->quantity)->toBe(100.0);
 });
@@ -97,7 +97,7 @@ it('skips and logs a warning instead of mis-scaling when a designated supply has
 
     app(RegisterSale::class)->handle($f['user'], [
         ['container_id' => $f['free']->id, 'perfume_id' => $f['perfumeD']->id, 'ounces' => 2, 'pheromone_drops' => 3],
-    ], cashPayment(1540));
+    ], [], cashPayment(1540));
 
     expect((float) SupplyInventoryItem::where('supply_id', $badAlcohol->id)->first()->quantity)->toBe(5.0)
         ->and((float) SupplyInventoryItem::where('supply_id', $badPheromone->id)->first()->quantity)->toBe(5.0);
@@ -115,7 +115,7 @@ it('logs a warning and still records the sale when a designated supply no longer
 
     $result = app(RegisterSale::class)->handle($f['user'], [
         ['container_id' => $f['free']->id, 'perfume_id' => $f['perfumeD']->id, 'ounces' => 2, 'pheromone_drops' => 3],
-    ], cashPayment(1540));
+    ], [], cashPayment(1540));
 
     expect($result['sale'])->not->toBeNull()
         ->and((float) $result['sale']->total)->toBeGreaterThan(0);

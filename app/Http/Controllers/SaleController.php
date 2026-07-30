@@ -16,7 +16,12 @@ class SaleController extends Controller
             'perfume_id' => (int) $i['perfume_id'],
             'ounces' => (float) $i['ounces'],
             'pheromone_drops' => (int) $i['pheromone_drops'],
-        ], $request->validated('items'));
+        ], $request->validated('items') ?? []);
+
+        $productLines = array_map(fn (array $p): array => [
+            'product_id' => (int) $p['product_id'],
+            'quantity' => (int) $p['quantity'],
+        ], $request->validated('products') ?? []);
 
         $payments = array_map(fn (array $p): array => [
             'payment_method_id' => (int) $p['payment_method_id'],
@@ -24,7 +29,7 @@ class SaleController extends Controller
             'reference' => $p['reference'] ?? null,
         ], $request->validated('payments'));
 
-        $result = $register->handle($request->user(), $lines, $payments, OunceSource::Manual);
+        $result = $register->handle($request->user(), $lines, $productLines, $payments, OunceSource::Manual);
 
         $message = "Venta {$result['sale']->uuid} registrada.";
         if ($result['shortages'] !== []) {

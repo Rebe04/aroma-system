@@ -21,7 +21,7 @@ function fortyPesoLine(array $f): array
 it('records a single cash payment and leaves the total equal to the subtotal', function () {
     $f = saleFixture();
 
-    $sale = app(RegisterSale::class)->handle($f['user'], fortyPesoLine($f), cashPayment(40))['sale'];
+    $sale = app(RegisterSale::class)->handle($f['user'], fortyPesoLine($f), [], cashPayment(40))['sale'];
 
     expect((float) $sale->subtotal)->toBe(40.00)
         ->and((float) $sale->surcharge_total)->toBe(0.00)
@@ -38,7 +38,7 @@ it('charges a percentage surcharge only on the portion paid with that method', f
 
     // 40 de subtotal, dividido 25 en efectivo y 15 con tarjeta al 3%.
     // Recargo = 3% de 15 = 0.45. Total = 40.45.
-    $sale = app(RegisterSale::class)->handle($f['user'], fortyPesoLine($f), [
+    $sale = app(RegisterSale::class)->handle($f['user'], fortyPesoLine($f), [], [
         ['payment_method_id' => $cash, 'amount' => 25],
         ['payment_method_id' => $card->id, 'amount' => 15],
     ])['sale'];
@@ -58,7 +58,7 @@ it('charges a fixed surcharge once per payment line, not once per sale', functio
     $card = PaymentMethod::factory()->fixed(2)->create(['name' => 'Tarjeta']);
 
     // Dos tarjetas distintas: dos transacciones, dos recargos fijos.
-    $sale = app(RegisterSale::class)->handle($f['user'], fortyPesoLine($f), [
+    $sale = app(RegisterSale::class)->handle($f['user'], fortyPesoLine($f), [], [
         ['payment_method_id' => $card->id, 'amount' => 20],
         ['payment_method_id' => $card->id, 'amount' => 20],
     ])['sale'];
@@ -72,7 +72,7 @@ it('rejects the whole sale, leaving no trace, when the payments do not add up to
     $f = saleFixture();
     $before = (float) $f['perfumeD']->inventoryItems()->first()?->quantity_oz;
 
-    expect(fn () => app(RegisterSale::class)->handle($f['user'], fortyPesoLine($f), cashPayment(39)))
+    expect(fn () => app(RegisterSale::class)->handle($f['user'], fortyPesoLine($f), [], cashPayment(39)))
         ->toThrow(ValidationException::class);
 
     expect(Sale::count())->toBe(0);
@@ -88,7 +88,7 @@ it('includes the server-computed subtotal in the payments mismatch message', fun
     $f = saleFixture();
 
     try {
-        app(RegisterSale::class)->handle($f['user'], fortyPesoLine($f), cashPayment(39));
+        app(RegisterSale::class)->handle($f['user'], fortyPesoLine($f), [], cashPayment(39));
         $this->fail('Se esperaba una ValidationException por el desajuste de pagos.');
     } catch (ValidationException $e) {
         expect($e->errors()['payments'][0])
@@ -100,7 +100,7 @@ it('rejects a payment missing a reference the method requires', function () {
     $f = saleFixture();
     $card = PaymentMethod::factory()->withReference()->create(['name' => 'Datáfono Davivienda']);
 
-    expect(fn () => app(RegisterSale::class)->handle($f['user'], fortyPesoLine($f), [
+    expect(fn () => app(RegisterSale::class)->handle($f['user'], fortyPesoLine($f), [], [
         ['payment_method_id' => $card->id, 'amount' => 40],
     ]))->toThrow(ValidationException::class);
 
@@ -112,7 +112,7 @@ it('stores the reference for a method that collects one and discards it for a me
     $cash = PaymentMethod::where('name', 'Efectivo')->value('id');
     $card = PaymentMethod::factory()->withReference()->create(['name' => 'Datáfono BBVA']);
 
-    $sale = app(RegisterSale::class)->handle($f['user'], fortyPesoLine($f), [
+    $sale = app(RegisterSale::class)->handle($f['user'], fortyPesoLine($f), [], [
         ['payment_method_id' => $cash, 'amount' => 20, 'reference' => '  0099  '],
         ['payment_method_id' => $card->id, 'amount' => 20, 'reference' => ' 004512 '],
     ])['sale'];
@@ -125,7 +125,7 @@ it('does not restate an old sale when the surcharge rate changes afterwards', fu
     $f = saleFixture();
     $card = PaymentMethod::factory()->percent(3)->create(['name' => 'Datáfono Falabella']);
 
-    $sale = app(RegisterSale::class)->handle($f['user'], fortyPesoLine($f), [
+    $sale = app(RegisterSale::class)->handle($f['user'], fortyPesoLine($f), [], [
         ['payment_method_id' => $card->id, 'amount' => 40],
     ])['sale'];
 
@@ -145,7 +145,7 @@ it('rejects a payment referencing a payment method that does not exist', functio
     // ValidationException limpio.
     $f = saleFixture();
 
-    expect(fn () => app(RegisterSale::class)->handle($f['user'], fortyPesoLine($f), [
+    expect(fn () => app(RegisterSale::class)->handle($f['user'], fortyPesoLine($f), [], [
         ['payment_method_id' => 999999, 'amount' => 40],
     ]))->toThrow(ValidationException::class);
 
@@ -163,7 +163,7 @@ it('rejects an empty payments array even when the subtotal is zero', function ()
     $perfume = Perfume::factory()->create(['category_id' => $category->id]);
     $line = [['container_id' => $f['free']->id, 'perfume_id' => $perfume->id, 'ounces' => 1, 'pheromone_drops' => 0]];
 
-    expect(fn () => app(RegisterSale::class)->handle($f['user'], $line, []))
+    expect(fn () => app(RegisterSale::class)->handle($f['user'], $line, [], []))
         ->toThrow(ValidationException::class);
 
     expect(Sale::count())->toBe(0);

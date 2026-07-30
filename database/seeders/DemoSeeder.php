@@ -76,14 +76,14 @@ class DemoSeeder extends Seeder
             // 2 oz * $20/oz (Diseñador) + envase gratis = 40
             app(RegisterSale::class)->handle($vendedor, [
                 ['container_id' => $env100->id, 'perfume_id' => $perfumes->first()->id, 'ounces' => 2, 'pheromone_drops' => 0],
-            ], [
+            ], [], [
                 ['payment_method_id' => $efectivo, 'amount' => 40],
             ]);
 
             // 1.5 oz * $35/oz (Nicho) + $1.800 envase + 3 gotas * $500 = 3.352,50
             app(RegisterSale::class)->handle($vendedor, [
                 ['container_id' => $envLujo->id, 'perfume_id' => $perfumes->get(1)->id, 'ounces' => 1.5, 'pheromone_drops' => 3],
-            ], [
+            ], [], [
                 ['payment_method_id' => $efectivo, 'amount' => 1352.50],
                 ['payment_method_id' => $datafono, 'amount' => 2000, 'reference' => '004512'],
             ]);

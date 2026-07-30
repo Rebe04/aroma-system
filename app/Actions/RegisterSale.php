@@ -8,6 +8,9 @@ use App\Models\InventoryItem;
 use App\Models\InventoryLog;
 use App\Models\PaymentMethod;
 use App\Models\Perfume;
+use App\Models\Product;
+use App\Models\ProductInventoryItem;
+use App\Models\ProductInventoryLog;
 use App\Models\Sale;
 use App\Models\Setting;
 use App\Models\Shift;
@@ -29,17 +32,29 @@ class RegisterSale
      * offending components are returned so the POS can nudge a restock.
      *
      * @param  array<int, array{container_id:int, perfume_id:int, ounces:float, pheromone_drops:int}>  $lines
+     * @param  array<int, array{product_id:int, quantity:int}>  $productLines
      * @param  array<int, array{payment_method_id:int, amount:float, reference?:?string}>  $payments
      * @return array{sale: Sale, shortages: array<int, string>}
      *
-     * @throws ValidationException if the payments do not add up to the
-     *                             subtotal, a required reference is
-     *                             missing, an unknown payment method
-     *                             slips through, or no payment is given.
+     * @throws ValidationException if the cart is empty, the payments do not
+     *                             add up to the subtotal, a required
+     *                             reference is missing, an unknown payment
+     *                             method slips through, or no payment is
+     *                             given.
      */
-    public function handle(User $actor, array $lines, array $payments, OunceSource $source = OunceSource::Manual): array
+    public function handle(User $actor, array $lines, array $productLines, array $payments, OunceSource $source = OunceSource::Manual): array
     {
-        return DB::transaction(function () use ($actor, $lines, $payments, $source) {
+        // Un llamado directo (DemoSeeder, pruebas) no pasa por
+        // StoreSaleRequest::after(). Mismo razonamiento que el guardia de
+        // $payments en resolvePayments(): sin esto, un carrito vacio deja
+        // pasar en silencio una venta de cero pesos sin una sola linea.
+        if ($lines === [] && $productLines === []) {
+            throw ValidationException::withMessages([
+                'items' => 'Agrega al menos un ítem a la venta.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($actor, $lines, $productLines, $payments, $source) {
             $shift = Shift::query()
                 ->where('user_id', $actor->id)
                 ->whereNull('closed_at')
@@ -55,13 +70,18 @@ class RegisterSale
                 ->whereIn('id', collect($lines)->pluck('container_id')->unique())
                 ->get()->keyBy('id');
             $dropPrice = (float) Setting::get('pheromone_price_per_drop', '0');
+            $products = Product::query()
+                ->whereIn('id', collect($productLines)->pluck('product_id')->unique())
+                ->get()->keyBy('id');
 
             $itemsData = [];
+            $productItemsData = [];
             $total = 0.0;
             $fillMl = 0.0;
             $totalDrops = 0;
             $ozByPerfume = [];
             $unitsByContainer = [];
+            $unitsByProduct = [];
 
             foreach ($lines as $line) {
                 $perfume = $perfumes[$line['perfume_id']];
@@ -92,6 +112,29 @@ class RegisterSale
                 ];
             }
 
+            foreach ($productLines as $line) {
+                $product = $products[$line['product_id']];
+                $quantity = (int) $line['quantity'];
+                // El precio lo pone el servidor: el cliente dice que producto
+                // y cuantas unidades, nunca a cuanto.
+                $unitPrice = (float) $product->price;
+                $lineTotal = round($quantity * $unitPrice, 2);
+
+                $total += $lineTotal;
+                $unitsByProduct[$product->id] = ($unitsByProduct[$product->id] ?? 0) + $quantity;
+
+                $productItemsData[] = [
+                    'product_id' => $product->id,
+                    'quantity' => $quantity,
+                    'unit_price' => $unitPrice,
+                    // La comision se congela junto con el precio: subirla
+                    // manana en el catalogo no puede reescribir la nomina de
+                    // un mes ya trabajado.
+                    'commission_per_unit' => (float) $product->commission_per_unit,
+                    'line_total' => $lineTotal,
+                ];
+            }
+
             $subtotal = round($total, 2);
             [$paymentsData, $surchargeTotal] = $this->resolvePayments($payments, $subtotal);
 
@@ -104,19 +147,22 @@ class RegisterSale
                 'total' => round($subtotal + $surchargeTotal, 2),
             ]);
             $sale->items()->createMany($itemsData);
+            $sale->productItems()->createMany($productItemsData);
             $sale->payments()->createMany($paymentsData);
 
             $shortages = [];
 
-            // Lock rows in a deterministic order (ascending id) across both maps.
-            // $ozByPerfume/$unitsByContainer are keyed in cart order, which varies
-            // per sale; two concurrent sales touching the same rows in opposite
-            // order would take their SELECT ... FOR UPDATE locks in opposite order
-            // too, and on a real lock manager (Postgres) that is a classic ABBA
-            // deadlock. Sorting by key first makes every transaction acquire locks
-            // low-id-first, so they queue instead of deadlocking.
+            // Lock rows in a deterministic order (ascending id) across all three
+            // maps. $ozByPerfume/$unitsByContainer/$unitsByProduct are keyed in
+            // cart order, which varies per sale; two concurrent sales touching
+            // the same rows in opposite order would take their SELECT ... FOR
+            // UPDATE locks in opposite order too, and on a real lock manager
+            // (Postgres) that is a classic ABBA deadlock. Sorting by key first
+            // makes every transaction acquire locks low-id-first, so they queue
+            // instead of deadlocking.
             ksort($ozByPerfume);
             ksort($unitsByContainer);
+            ksort($unitsByProduct);
 
             // Extracts (oz).
             foreach ($ozByPerfume as $perfumeId => $oz) {
@@ -144,6 +190,29 @@ class RegisterSale
                 $after = $this->deductSupply($branchId, $containerId, $units, $actor->id, "Venta {$sale->uuid}");
                 if ($after <= 0) {
                     $shortages[] = $containers[$containerId]->name;
+                }
+            }
+
+            // Products (units). Un producto terminado se vende entero: no
+            // consume envase, ni alcohol, ni feromonas, asi que este bucle no
+            // alimenta $fillMl ni $totalDrops.
+            foreach ($unitsByProduct as $productId => $units) {
+                $item = ProductInventoryItem::query()
+                    ->where('branch_id', $branchId)->where('product_id', $productId)
+                    ->lockForUpdate()->first()
+                    ?? ProductInventoryItem::create(['branch_id' => $branchId, 'product_id' => $productId, 'quantity' => 0]);
+                $before = (int) $item->quantity;
+                $after = $before - $units;
+                $item->update(['quantity' => $after]);
+                ProductInventoryLog::create([
+                    'product_inventory_item_id' => $item->id,
+                    'user_id' => $actor->id,
+                    'quantity_before' => $before,
+                    'quantity_after' => $after,
+                    'note' => "Venta {$sale->uuid}",
+                ]);
+                if ($after <= 0) {
+                    $shortages[] = $products[$productId]->name;
                 }
             }
 
@@ -195,7 +264,7 @@ class RegisterSale
                 }
             }
 
-            return ['sale' => $sale->load('items', 'payments'), 'shortages' => array_values(array_unique($shortages))];
+            return ['sale' => $sale->load('items', 'productItems', 'payments'), 'shortages' => array_values(array_unique($shortages))];
         });
     }
 
