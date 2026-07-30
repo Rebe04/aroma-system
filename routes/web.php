@@ -17,6 +17,7 @@ use App\Http\Controllers\PayrollPaymentVoidController;
 use App\Http\Controllers\PayStubController;
 use App\Http\Controllers\PerfumeController;
 use App\Http\Controllers\PosController;
+use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProductTypeController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SaleController;
@@ -74,6 +75,11 @@ Route::middleware('auth')->group(function () {
     Route::resource('categorias', CategoryController::class)
         ->parameters(['categorias' => 'category'])
         ->names('categories')
+        ->except(['show']);
+
+    Route::resource('productos', ProductController::class)
+        ->parameters(['productos' => 'product'])
+        ->names('products')
         ->except(['show']);
 
     Route::resource('tipos-de-producto', ProductTypeController::class)

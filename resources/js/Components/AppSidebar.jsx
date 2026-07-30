@@ -7,6 +7,7 @@ import {
     HandCoins,
     LayoutDashboard,
     Layers,
+    Package,
     PackagePlus,
     ReceiptText,
     ScrollText,
@@ -131,6 +132,9 @@ export default function AppSidebar() {
                             )}
                             {can.manageCategories && (
                                 <NavLink href={route('categories.index')} icon={Layers} label="Categorías" active={isActive('/categorias')} />
+                            )}
+                            {can.manageProducts && (
+                                <NavLink href={route('products.index')} icon={Package} label="Productos" active={isActive('/productos')} />
                             )}
                             {can.manageProducts && (
                                 <NavLink href={route('product-types.index')} icon={Tags} label="Tipos de producto" active={isActive('/tipos-de-producto')} />
