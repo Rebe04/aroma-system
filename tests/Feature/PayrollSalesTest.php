@@ -14,8 +14,8 @@ it('counts a late-night sale in the cycle it was made in Bogota', function () {
         'created_at' => '2026-08-01 04:50:00',
     ]);
 
-    expect(Sale::subtotalsByUser('2026-07')->get($seller->id))->toBe(50000.0)
-        ->and(Sale::subtotalsByUser('2026-08')->get($seller->id))->toBeNull();
+    expect(Sale::summariesByUser('2026-07')->get($seller->id)?->salesTotal)->toBe(50000.0)
+        ->and(Sale::summariesByUser('2026-08')->get($seller->id))->toBeNull();
 });
 
 it('leaves out a sale made just after the cycle closed', function () {
@@ -28,8 +28,8 @@ it('leaves out a sale made just after the cycle closed', function () {
         'created_at' => '2026-08-01 05:00:00',
     ]);
 
-    expect(Sale::subtotalsByUser('2026-07')->get($seller->id))->toBeNull()
-        ->and(Sale::subtotalsByUser('2026-08')->get($seller->id))->toBe(50000.0);
+    expect(Sale::summariesByUser('2026-07')->get($seller->id))->toBeNull()
+        ->and(Sale::summariesByUser('2026-08')->get($seller->id)?->salesTotal)->toBe(50000.0);
 });
 
 it('adds up the sales of each seller separately', function () {
@@ -38,10 +38,10 @@ it('adds up the sales of each seller separately', function () {
     Sale::factory()->count(2)->create(['user_id' => $ana->id, 'subtotal' => 30000, 'created_at' => '2026-07-10 15:00:00']);
     Sale::factory()->create(['user_id' => $juan->id, 'subtotal' => 45000, 'created_at' => '2026-07-11 15:00:00']);
 
-    $totals = Sale::subtotalsByUser('2026-07');
+    $totals = Sale::summariesByUser('2026-07');
 
-    expect($totals->get($ana->id))->toBe(60000.0)
-        ->and($totals->get($juan->id))->toBe(45000.0);
+    expect($totals->get($ana->id)?->salesTotal)->toBe(60000.0)
+        ->and($totals->get($juan->id)?->salesTotal)->toBe(45000.0);
 });
 
 it('narrows to a single seller when asked', function () {
@@ -50,9 +50,9 @@ it('narrows to a single seller when asked', function () {
     Sale::factory()->create(['user_id' => $ana->id, 'subtotal' => 30000, 'created_at' => '2026-07-10 15:00:00']);
     Sale::factory()->create(['user_id' => $juan->id, 'subtotal' => 45000, 'created_at' => '2026-07-10 15:00:00']);
 
-    $totals = Sale::subtotalsByUser('2026-07', $ana->id);
+    $totals = Sale::summariesByUser('2026-07', $ana->id);
 
-    expect($totals->get($ana->id))->toBe(30000.0)
+    expect($totals->get($ana->id)?->salesTotal)->toBe(30000.0)
         ->and($totals->has($juan->id))->toBeFalse();
 });
 
@@ -69,9 +69,9 @@ it('commissions the subtotal and not the surcharge', function () {
         'created_at' => '2026-07-10 15:00:00',
     ]);
 
-    expect(Sale::subtotalsByUser('2026-07')->get($seller->id))->toBe(100000.0);
+    expect(Sale::summariesByUser('2026-07')->get($seller->id)?->salesTotal)->toBe(100000.0);
 });
 
 it('returns an empty collection for a cycle with no sales', function () {
-    expect(Sale::subtotalsByUser('2026-01'))->toBeEmpty();
+    expect(Sale::summariesByUser('2026-01'))->toBeEmpty();
 });

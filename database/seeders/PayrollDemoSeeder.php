@@ -16,6 +16,7 @@ use App\Models\Sale;
 use App\Models\Setting;
 use App\Models\Shift;
 use App\Models\User;
+use App\Support\CycleSales;
 use App\Support\Earnings;
 use App\Support\PayCycle;
 use Carbon\CarbonImmutable;
@@ -279,7 +280,7 @@ class PayrollDemoSeeder extends Seeder
             }
 
             $cycle = $cycles[$position];
-            $sales = (float) (Sale::subtotalsByUser($cycle, $seller->id)->get($seller->id) ?? 0);
+            $sales = Sale::summariesByUser($cycle, $seller->id)->get($seller->id) ?? CycleSales::empty();
             $calculated = Earnings::for($profile, $sales)['total'];
 
             [$paid, $note] = $state === 'ajustado'

@@ -8,6 +8,7 @@ use App\Models\PayrollPayment;
 use App\Models\Sale;
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\CycleSales;
 use App\Support\Earnings;
 use App\Support\PayCycle;
 use Illuminate\Http\Request;
@@ -104,13 +105,13 @@ class DashboardController extends Controller
         }
 
         $cycle = PayCycle::current();
-        $salesTotal = (float) (Sale::subtotalsByUser($cycle, $user->id)->get($user->id) ?? 0);
+        $sales = Sale::summariesByUser($cycle, $user->id)->get($user->id) ?? CycleSales::empty();
 
         return [
-            ...Earnings::for($profile, $salesTotal),
+            ...Earnings::for($profile, $sales),
             'cycle_label' => PayCycle::label($cycle),
             'type' => $profile->type->value,
-            'next_tier' => $this->nextTier($profile, $salesTotal),
+            'next_tier' => $this->nextTier($profile, $sales->salesTotal),
             'pending' => $this->pendingForSeller($user, $profile),
         ];
     }
@@ -172,7 +173,7 @@ class DashboardController extends Controller
                 'cycle_label' => PayCycle::label($cycle),
                 'total' => Earnings::for(
                     $profile,
-                    (float) (Sale::subtotalsByUser($cycle, $user->id)->get($user->id) ?? 0),
+                    Sale::summariesByUser($cycle, $user->id)->get($user->id) ?? CycleSales::empty(),
                 )['total'],
             ])
             ->values()

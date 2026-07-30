@@ -5,6 +5,7 @@ namespace App\Actions;
 use App\Models\PayrollPayment;
 use App\Models\Sale;
 use App\Models\User;
+use App\Support\CycleSales;
 use App\Support\Earnings;
 use App\Support\PayCycle;
 use Illuminate\Support\Facades\DB;
@@ -40,8 +41,8 @@ class RegisterPayrollPayment
             ]);
         }
 
-        $salesTotal = (float) (Sale::subtotalsByUser($cycle, $seller->id)->get($seller->id) ?? 0);
-        $earnings = Earnings::for($profile, $salesTotal);
+        $sales = Sale::summariesByUser($cycle, $seller->id)->get($seller->id) ?? CycleSales::empty();
+        $earnings = Earnings::for($profile, $sales);
 
         $paid = round($paidAmount, 2);
         $note = trim((string) $note);

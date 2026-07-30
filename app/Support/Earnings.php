@@ -8,8 +8,8 @@ use App\Models\CommissionTier;
 use App\Models\CompensationProfile;
 
 /**
- * Convierte un esquema de pago y un total de ventas en lo que se le debe al
- * vendedor, con el desglose que lo explica.
+ * Convierte un esquema de pago y lo que se vendio en el ciclo en lo que se le
+ * debe al vendedor, con el desglose que lo explica.
  *
  * Es una funcion pura: no consulta la base de datos. El perfil tiene que
  * llegar con sus topes ya cargados. Asi la aritmetica del dinero se prueba
@@ -26,8 +26,9 @@ class Earnings
      *     breakdown: array<int, array{concepto: string, detalle: ?string, monto: float}>
      * }
      */
-    public static function for(CompensationProfile $profile, float $salesTotal): array
+    public static function for(CompensationProfile $profile, CycleSales $sales): array
     {
+        $salesTotal = $sales->salesTotal;
         $breakdown = [];
         $base = 0.0;
         $commission = 0.0;
@@ -41,9 +42,33 @@ class Earnings
                 'detalle' => self::percent($rate).' sobre '.self::money($salesTotal),
                 'monto' => $commission,
             ];
+
+            // Y nada mas: al de comision pura no se le paga la comision por
+            // unidad del producto. Su porcentaje sobre el volumen ya cubre esa
+            // venta, porque el producto ya esta dentro de $salesTotal.
         } else {
             $base = round((float) $profile->base_salary, 2);
             $breakdown[] = ['concepto' => 'Salario base', 'detalle' => null, 'monto' => $base];
+
+            // La comision por producto va antes de los topes, y suma al mismo
+            // commission_total: ese campo sigue significando "todo lo que no
+            // es salario base", asi que payroll_payments no necesita columnas
+            // nuevas ni el desprendible campos nuevos.
+            $productCommission = round($sales->productCommission, 2);
+
+            // Sin comision no se emite linea: una de $0 sugiere un error de
+            // calculo donde solo faltaron ventas. Misma postura que el
+            // excedente de abajo.
+            if ($productCommission > 0) {
+                $commission = $productCommission;
+                $units = $sales->commissionedUnits;
+
+                $breakdown[] = [
+                    'concepto' => 'Comisión por productos',
+                    'detalle' => $units === 1 ? '1 unidad' : "{$units} unidades",
+                    'monto' => $productCommission,
+                ];
+            }
 
             // Ordena aqui tambien, ademas de en la relacion: un perfil armado
             // en memoria (pruebas, o un futuro consumidor) no pasa por el
@@ -54,18 +79,23 @@ class Earnings
                 $tier = $tiers->first();
 
                 if ($tier !== null) {
+                    // El producto tambien entra aqui: su valor esta dentro de
+                    // $salesTotal, asi que engorda el excedente. Ese tramo
+                    // paga dos veces —por unidad y por porcentaje— y es
+                    // intencional: es el mismo trato que en el tope fijo.
                     $excess = max(0.0, $salesTotal - (float) $tier->threshold_amount);
 
-                    // Sin excedente no se emite linea: una de $0 sugiere un
-                    // error de calculo donde solo faltaron ventas.
                     if ($excess > 0) {
                         $rate = (float) $tier->reward_value;
-                        $commission = round($excess * $rate / 100, 2);
+                        $tierCommission = round($excess * $rate / 100, 2);
+                        // Suma, no asigna: si asignara, borraria la comision
+                        // por productos que ya esta acumulada arriba.
+                        $commission = round($commission + $tierCommission, 2);
 
                         $breakdown[] = [
                             'concepto' => 'Comisión sobre el excedente',
                             'detalle' => self::percent($rate).' sobre '.self::money($excess),
-                            'monto' => $commission,
+                            'monto' => $tierCommission,
                         ];
                     }
                 }

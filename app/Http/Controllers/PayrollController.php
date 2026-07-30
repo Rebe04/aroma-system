@@ -8,6 +8,7 @@ use App\Models\PayrollPayment;
 use App\Models\Sale;
 use App\Models\User;
 use App\Support\Arrears;
+use App\Support\CycleSales;
 use App\Support\Earnings;
 use App\Support\PayCycle;
 use App\Support\WorkTrail;
@@ -42,7 +43,7 @@ class PayrollController extends Controller
             ->orderBy('name')
             ->get();
 
-        $sales = Sale::subtotalsByUser($cycle);
+        $sales = Sale::summariesByUser($cycle);
 
         $payments = PayrollPayment::query()->live()
             ->where('cycle', $cycle)
@@ -74,7 +75,7 @@ class PayrollController extends Controller
                         ? $this->frozenRow($payment)
                         : $this->openRow(
                             $seller->compensationProfile,
-                            (float) ($sales->get($seller->id) ?? 0),
+                            $sales->get($seller->id) ?? CycleSales::empty(),
                             $cycle,
                             $isOpen,
                             in_array($cycle, $owed->get($seller->id, []), true),
@@ -137,17 +138,17 @@ class PayrollController extends Controller
      */
     private function openRow(
         ?CompensationProfile $profile,
-        float $salesTotal,
+        CycleSales $sales,
         string $cycle,
         bool $isOpen,
         bool $isOwed,
     ): array {
-        $earnings = $profile === null ? null : Earnings::for($profile, $salesTotal);
+        $earnings = $profile === null ? null : Earnings::for($profile, $sales);
 
         return [
             'scheme' => $profile?->type->label(),
             'scheme_tone' => $profile?->type->tone(),
-            'sales_total' => $salesTotal,
+            'sales_total' => $sales->salesTotal,
             'calculated' => $earnings['total'] ?? null,
             'breakdown' => $earnings['breakdown'] ?? null,
             'status' => match (true) {
