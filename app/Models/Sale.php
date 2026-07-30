@@ -57,6 +57,11 @@ class Sale extends Model
         return $this->hasMany(SaleItem::class);
     }
 
+    public function productItems(): HasMany
+    {
+        return $this->hasMany(SaleProductItem::class);
+    }
+
     public function payments(): HasMany
     {
         return $this->hasMany(SalePayment::class);
