@@ -3,6 +3,7 @@ import { Link } from '@inertiajs/react';
 const TABS = [
     { key: 'extractos', label: 'Extractos', route: 'inventory-logs.index' },
     { key: 'insumos', label: 'Insumos', route: 'supply-inventory-logs.index' },
+    { key: 'productos', label: 'Productos', route: 'product-inventory-logs.index' },
 ];
 
 export default function MovementTabs({ active }) {

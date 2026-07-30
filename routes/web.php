@@ -20,6 +20,7 @@ use App\Http\Controllers\PosController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProductInventoryAdjustmentController;
 use App\Http\Controllers\ProductInventoryController;
+use App\Http\Controllers\ProductInventoryLogController;
 use App\Http\Controllers\ProductRestockController;
 use App\Http\Controllers\ProductTypeController;
 use App\Http\Controllers\ProfileController;
@@ -111,6 +112,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/stock/productos', [ProductInventoryController::class, 'index'])->name('product-inventory.index');
     Route::post('/stock/productos/reabastecer', [ProductRestockController::class, 'store'])->name('product-inventory.restock');
     Route::post('/stock/productos/ajustar', [ProductInventoryAdjustmentController::class, 'store'])->name('product-inventory.adjust');
+    Route::get('/stock/productos/movimientos', [ProductInventoryLogController::class, 'index'])->name('product-inventory-logs.index');
 
     Route::resource('gastos', ExpenseController::class)
         ->parameters(['gastos' => 'expense'])
