@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\Role;
 use App\Enums\SupplyType;
 use App\Models\Branch;
+use App\Models\Supply;
 use App\Models\SupplyInventoryItem;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -38,44 +39,52 @@ class SupplyInventoryController extends Controller
         $stats = ['supplies' => 0, 'out_of_stock' => 0, 'negative' => 0];
 
         if ($selectedBranch !== null) {
-            $base = SupplyInventoryItem::query()
-                ->join('supplies', 'supplies.id', '=', 'supply_inventory_items.supply_id')
-                ->where('supply_inventory_items.branch_id', $selectedBranch->id)
-                // A query-builder join carries no global scope, so a soft-deleted
-                // supply would otherwise stay in every count below and in the row
-                // list, even though ->with('supply') (Eloquent, scoped) would
-                // resolve it to null.
-                ->whereNull('supplies.deleted_at')
-                ->when($typeEnum !== null, fn ($q) => $q->where('supplies.type', $type));
+            // El catalogo activo manda la lista, no las filas de inventario:
+            // un insumo recien creado no tiene fila en ninguna sucursal y aun
+            // asi debe listarse, en 0, para poder reabastecerlo.
+            $base = Supply::query()
+                ->active()
+                ->when($typeEnum !== null, fn ($q) => $q->where('type', $type));
+
+            // leftJoin con la condicion de sucursal dentro del ON: si se
+            // moviera a un where de afuera, el left join se degradaria a un
+            // inner join y el insumo sin fila volveria a desaparecer.
+            // COALESCE resuelve esa fila ausente a 0.
+            $statsBase = (clone $base)->leftJoin('supply_inventory_items', function ($join) use ($selectedBranch) {
+                $join->on('supply_inventory_items.supply_id', '=', 'supplies.id')
+                    ->where('supply_inventory_items.branch_id', '=', $selectedBranch->id);
+            });
 
             // "Sin stock" (out_of_stock) is <= 0 — nothing sellable left. It
             // deliberately overlaps with "negativos" (< 0) — the books
             // reading negative — matching Fase 2's Inventory/Index vocabulary.
             $stats = [
-                'supplies' => (clone $base)->count(),
-                'out_of_stock' => (clone $base)->where('supply_inventory_items.quantity', '<=', 0)->count(),
-                'negative' => (clone $base)->where('supply_inventory_items.quantity', '<', 0)->count(),
+                'supplies' => (clone $statsBase)->count(),
+                'out_of_stock' => (clone $statsBase)->whereRaw('COALESCE(supply_inventory_items.quantity, 0) <= 0')->count(),
+                'negative' => (clone $statsBase)->whereRaw('COALESCE(supply_inventory_items.quantity, 0) < 0')->count(),
             ];
 
             $items = (clone $base)
-                ->select('supply_inventory_items.*')
-                ->with('supply')
-                ->orderBy('supplies.type')
-                ->orderBy('supplies.name')
+                ->with(['supplyInventoryItems' => fn ($q) => $q->where('branch_id', $selectedBranch->id)])
+                ->orderBy('type')
+                ->orderBy('name')
                 ->paginate(15)
                 ->withQueryString()
-                ->through(fn (SupplyInventoryItem $item) => [
-                    'id' => $item->id,
-                    'supply_id' => $item->supply_id,
-                    'name' => $item->supply?->name,
-                    'type' => $item->supply?->type->value,
-                    'type_label' => $item->supply?->type->label(),
-                    'unit' => $item->supply?->unit->value,
-                    'unit_abbr' => $item->supply?->unit->abbr(),
-                    'image_url' => $item->supply?->image_path === null ? null : Storage::disk('public')->url($item->supply->image_path),
-                    'quantity' => (float) $item->quantity,
-                    'is_negative' => (float) $item->quantity < 0,
-                ]);
+                ->through(function (Supply $supply) {
+                    $quantity = (float) ($supply->supplyInventoryItems->first()->quantity ?? 0);
+
+                    return [
+                        'supply_id' => $supply->id,
+                        'name' => $supply->name,
+                        'type' => $supply->type->value,
+                        'type_label' => $supply->type->label(),
+                        'unit' => $supply->unit->value,
+                        'unit_abbr' => $supply->unit->abbr(),
+                        'image_url' => $supply->image_path === null ? null : Storage::disk('public')->url($supply->image_path),
+                        'quantity' => $quantity,
+                        'is_negative' => $quantity < 0,
+                    ];
+                });
         }
 
         return Inertia::render('SupplyInventory/Index', [

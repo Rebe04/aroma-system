@@ -202,3 +202,58 @@ it('refuses the supply movement log to a vendedor', function () {
         ->get(route('supply-inventory-logs.index'))
         ->assertForbidden();
 });
+
+// Reproduce el bug reportado: un insumo recien creado no tiene fila de
+// inventario en ninguna sucursal, y aun asi debe listarse en Stock con 0.
+it('lists a freshly created supply that has no inventory row at all, at zero stock', function () {
+    $branch = Branch::factory()->create();
+    $supply = Supply::factory()->alcohol()->create();
+
+    $this->actingAs(User::factory()->create(['role' => Role::Admin]))
+        ->get(route('supply-inventory.index', ['branch' => $branch->id]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('SupplyInventory/Index', false)
+            ->has('items.data', 1)
+            ->where('items.data.0.supply_id', $supply->id)
+            ->where('items.data.0.name', $supply->name)
+            ->where('items.data.0.quantity', 0)
+            ->where('items.data.0.is_negative', false));
+});
+
+it('counts a rowless supply inside out_of_stock, alongside a supply that does have a row', function () {
+    $branch = Branch::factory()->create();
+    Supply::factory()->alcohol()->create(); // sin fila de inventario
+    $withRow = Supply::factory()->container()->create();
+    SupplyInventoryItem::factory()->create(['branch_id' => $branch->id, 'supply_id' => $withRow->id, 'quantity' => 5]);
+
+    $this->actingAs(User::factory()->create(['role' => Role::Admin]))
+        ->get(route('supply-inventory.index', ['branch' => $branch->id]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('stats.supplies', 2)
+            ->where('stats.out_of_stock', 1)
+            ->where('stats.negative', 0));
+});
+
+it('hides a rowless supply when the type filter points elsewhere', function () {
+    $branch = Branch::factory()->create();
+    Supply::factory()->alcohol()->create();
+
+    $this->actingAs(User::factory()->create(['role' => Role::Admin]))
+        ->get(route('supply-inventory.index', ['branch' => $branch->id, 'type' => 'envase']))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->has('items.data', 0));
+});
+
+it('restocks a supply that never had an inventory row, end to end', function () {
+    $branch = Branch::factory()->create();
+    $supply = Supply::factory()->alcohol()->create();
+    $admin = User::factory()->create(['role' => Role::Admin]);
+
+    $this->actingAs($admin)
+        ->post(route('supply-inventory.restock'), ['branch_id' => $branch->id, 'supply_id' => $supply->id, 'quantity' => 4.25])
+        ->assertRedirect();
+
+    expect((float) SupplyInventoryItem::where('branch_id', $branch->id)->where('supply_id', $supply->id)->value('quantity'))->toBe(4.25);
+});

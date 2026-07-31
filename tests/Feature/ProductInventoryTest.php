@@ -5,6 +5,7 @@ use App\Actions\RestockProduct;
 use App\Models\Branch;
 use App\Models\Product;
 use App\Models\ProductInventoryItem;
+use App\Models\ProductType;
 use App\Models\User;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -105,4 +106,61 @@ it('refuses a fractional quantity', function () {
     $this->actingAs($admin)
         ->post(route('product-inventory.restock'), ['branch_id' => $branch->id, 'product_id' => $product->id, 'quantity' => 2.5])
         ->assertSessionHasErrors('quantity');
+});
+
+// Reproduce el bug reportado: un producto recien creado no tiene fila de
+// inventario en ninguna sucursal, y aun asi debe listarse en Stock con 0.
+it('lists a freshly created product that has no inventory row at all, at zero stock', function () {
+    $branch = Branch::factory()->create();
+    $product = Product::factory()->create(['name' => 'Bleu de Chanel']);
+
+    $this->actingAs(User::factory()->admin()->create())
+        ->get(route('product-inventory.index', ['branch' => $branch->id]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('ProductInventory/Index')
+            ->has('items.data', 1)
+            ->where('items.data.0.product_id', $product->id)
+            ->where('items.data.0.name', 'Bleu de Chanel')
+            ->where('items.data.0.quantity', 0)
+            ->where('items.data.0.is_negative', false));
+});
+
+it('counts a rowless product inside out_of_stock, alongside a product that does have a row', function () {
+    $branch = Branch::factory()->create();
+    Product::factory()->create(); // sin fila de inventario
+    $withRow = Product::factory()->create();
+    ProductInventoryItem::factory()->create(['branch_id' => $branch->id, 'product_id' => $withRow->id, 'quantity' => 5]);
+
+    $this->actingAs(User::factory()->admin()->create())
+        ->get(route('product-inventory.index', ['branch' => $branch->id]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('stats.products', 2)
+            ->where('stats.out_of_stock', 1)
+            ->where('stats.negative', 0));
+});
+
+it('hides a rowless product when the type filter points elsewhere', function () {
+    $branch = Branch::factory()->create();
+    $matchingType = ProductType::factory()->create();
+    $otherType = ProductType::factory()->create();
+    Product::factory()->create(['product_type_id' => $matchingType->id]);
+
+    $this->actingAs(User::factory()->admin()->create())
+        ->get(route('product-inventory.index', ['branch' => $branch->id, 'type' => $otherType->id]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->has('items.data', 0));
+});
+
+it('restocks a product that never had an inventory row, end to end', function () {
+    $branch = Branch::factory()->create();
+    $product = Product::factory()->create();
+    $admin = User::factory()->admin()->create();
+
+    $this->actingAs($admin)
+        ->post(route('product-inventory.restock'), ['branch_id' => $branch->id, 'product_id' => $product->id, 'quantity' => 7])
+        ->assertRedirect();
+
+    expect(ProductInventoryItem::where('branch_id', $branch->id)->where('product_id', $product->id)->value('quantity'))->toBe(7);
 });

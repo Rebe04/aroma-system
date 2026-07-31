@@ -83,7 +83,7 @@ export default function Index({ branches, selectedBranchId, items, stats, filter
                                         </TableHeader>
                                         <TableBody>
                                             {items.data.map((item) => (
-                                            <TableRow key={item.id}>
+                                            <TableRow key={item.supply_id}>
                                                 <TableCell>
                                                     <SupplyImage url={item.image_url} alt={item.name} />
                                                 </TableCell>
