@@ -10,6 +10,9 @@ use App\Models\Category;
 use App\Models\InventoryItem;
 use App\Models\PaymentMethod;
 use App\Models\Perfume;
+use App\Models\Product;
+use App\Models\ProductInventoryItem;
+use App\Models\ProductType;
 use App\Models\Setting;
 use App\Models\Supply;
 use App\Models\SupplyInventoryItem;
@@ -65,6 +68,37 @@ class DemoSeeder extends Seeder
             SupplyInventoryItem::factory()->create(['branch_id' => $branch->id, 'supply_id' => $supply->id, 'quantity' => $qty]);
         }
 
+        $tipos = collect(['Original', 'Splash', 'Crema'])
+            ->mapWithKeys(fn (string $name) => [$name => ProductType::create(['name' => $name])]);
+
+        // Comisiones mezcladas a proposito, una en cero: asi se ve en pantalla
+        // que "12 unidades -> $84.000" cuenta solo las que comisionan.
+        $productos = collect([
+            ['Sauvage 100ml', 'ORI-001', 'Original', 320000, 20000, 12],
+            ['Bleu de Chanel 100ml', 'ORI-002', 'Original', 380000, 25000, 6],
+            ['Splash Coco 250ml', 'SPL-001', 'Splash', 45000, 5000, 30],
+            ['Splash Vainilla 250ml', 'SPL-002', 'Splash', 45000, 5000, 24],
+            ['Crema corporal 200ml', 'CRE-001', 'Crema', 28000, 0, 40],
+        ])->map(function (array $row) use ($branch, $tipos) {
+            [$name, $sku, $tipo, $price, $commission, $stock] = $row;
+
+            $product = Product::create([
+                'sku' => $sku,
+                'product_type_id' => $tipos[$tipo]->id,
+                'name' => $name,
+                'price' => $price,
+                'commission_per_unit' => $commission,
+            ]);
+
+            ProductInventoryItem::create([
+                'branch_id' => $branch->id,
+                'product_id' => $product->id,
+                'quantity' => $stock,
+            ]);
+
+            return $product;
+        });
+
         // A demo vendor with an open shift and a couple of sample sales.
         $vendedor = User::where('email', 'vendedor@aroma.test')->first();
         if ($vendedor !== null) {
@@ -86,6 +120,18 @@ class DemoSeeder extends Seeder
             ], [], [
                 ['payment_method_id' => $efectivo, 'amount' => 1352.50],
                 ['payment_method_id' => $datafono, 'amount' => 2000, 'reference' => '004512'],
+            ]);
+
+            // Carrito mixto: 1 oz Disenador ($20) + envase gratis = 20, mas
+            // un splash de $45.000. Total 45.020. (Sandalo Mistico cae en
+            // Disenador, no en Nicho: el i % 2 === 0 del map de perfumes de
+            // arriba lo pone en la categoria par).
+            app(RegisterSale::class)->handle($vendedor, [
+                ['container_id' => $env60->id, 'perfume_id' => $perfumes->get(2)->id, 'ounces' => 1, 'pheromone_drops' => 0],
+            ], [
+                ['product_id' => $productos->get(2)->id, 'quantity' => 1],
+            ], [
+                ['payment_method_id' => $efectivo, 'amount' => 45020],
             ]);
         }
     }

@@ -12,7 +12,10 @@ use App\Models\CommissionTier;
 use App\Models\CompensationProfile;
 use App\Models\PaymentMethod;
 use App\Models\PayrollPayment;
+use App\Models\Product;
+use App\Models\ProductType;
 use App\Models\Sale;
+use App\Models\SaleProductItem;
 use App\Models\Setting;
 use App\Models\Shift;
 use App\Models\User;
@@ -53,6 +56,7 @@ class PayrollDemoSeeder extends Seeder
         $actor = $this->actor();
         $branches = $this->branches();
         $cashMethodId = PaymentMethod::query()->where('name', 'Efectivo')->value('id');
+        $product = $this->commissionedProduct();
 
         // Del ciclo mas viejo al mes en curso, que va de ultimo.
         $cycles = PayCycle::range(PayCycle::shift(PayCycle::current(), -self::HISTORY), PayCycle::current());
@@ -76,7 +80,7 @@ class PayrollDemoSeeder extends Seeder
                 'is_active' => $spec['is_active'] ?? true,
             ]);
 
-            $this->sell($seller, $cycles, $spec['sales'], $index, $cashMethodId);
+            $this->sell($seller, $cycles, $spec['sales'], $index, $cashMethodId, $product, $spec['sells_products'] ?? false);
 
             if ($spec['profile'] === null) {
                 continue;
@@ -158,6 +162,25 @@ class PayrollDemoSeeder extends Seeder
     }
 
     /**
+     * Un producto que comisiona, sembrado una sola vez para todo el plantel.
+     *
+     * Vive aparte del catalogo de DemoSeeder porque este seeder se corre
+     * suelto: no puede depender de que el otro haya pasado antes.
+     */
+    private function commissionedProduct(): Product
+    {
+        return Product::firstOrCreate(
+            ['sku' => 'NOM-001'],
+            [
+                'product_type_id' => ProductType::firstOrCreate(['name' => 'Original'])->id,
+                'name' => 'Original de nómina',
+                'price' => 200_000,
+                'commission_per_unit' => 20_000,
+            ],
+        );
+    }
+
+    /**
      * El esquema de pago del vendedor, fechado en el ciclo que le toque.
      *
      * La pantalla cuenta los ciclos por cobrar desde que el esquema existe:
@@ -213,7 +236,7 @@ class PayrollDemoSeeder extends Seeder
      * @param  array<int, string>  $cycles
      * @param  array<int, float>  $targets
      */
-    private function sell(User $seller, array $cycles, array $targets, int $index, ?int $cashMethodId): void
+    private function sell(User $seller, array $cycles, array $targets, int $index, ?int $cashMethodId, Product $product, bool $sellsProducts): void
     {
         foreach ($cycles as $position => $cycle) {
             $target = (float) $targets[$position];
@@ -257,6 +280,21 @@ class PayrollDemoSeeder extends Seeder
                     'surcharge_amount' => 0,
                     'reference' => null,
                 ]);
+
+                // Solo la primera venta del ciclo lleva producto, y solo para
+                // quien el plantel marque: hace falta un vendedor de comision
+                // pura CON productos vendidos para poder ver en pantalla que a
+                // ese no le aparece la linea de "Comision por productos".
+                if ($i === 0 && $sellsProducts) {
+                    SaleProductItem::create([
+                        'sale_id' => $sale->id,
+                        'product_id' => $product->id,
+                        'quantity' => 1,
+                        'unit_price' => 200_000,
+                        'commission_per_unit' => 20_000,
+                        'line_total' => 200_000,
+                    ]);
+                }
             }
         }
     }
@@ -359,6 +397,12 @@ class PayrollDemoSeeder extends Seeder
      * como Pendiente, Antes del esquema o Sin actividad, y eso lo deciden la
      * fecha del esquema ('configured') y el rastro de ventas ('sales').
      *
+     * 'sells_products' cuelga una unidad del producto que comisiona a la
+     * primera venta de cada ciclo. Marcado en al menos un vendedor de cada
+     * esquema para poder ver los tres en pantalla: en comision pura no
+     * aparece la linea de "Comision por productos" (su porcentaje ya cubre
+     * esa venta), y en salario fijo con o sin topes si aparece.
+     *
      * @return array<int, array<string, mixed>>
      */
     private function roster(): array
@@ -373,6 +417,9 @@ class PayrollDemoSeeder extends Seeder
                 ],
                 'sales' => [12_400_000, 9_800_000, 14_250_000, 5_600_000],
                 'cycles' => ['pagado', 'pagado', 'pagado'],
+                // Comision pura CON productos vendidos: la unica forma de ver
+                // en pantalla que a este esquema no le sale la linea.
+                'sells_products' => true,
             ],
             [
                 'name' => 'Andrés Molina',
@@ -387,6 +434,9 @@ class PayrollDemoSeeder extends Seeder
                 ],
                 'sales' => [10_500_000, 16_200_000, 21_400_000, 7_900_000],
                 'cycles' => ['pagado', 'pagado', 'pendiente'],
+                // Salario fijo con topes fijos: la comision por producto se ve
+                // encima de los topes en el desglose.
+                'sells_products' => true,
             ],
             [
                 'name' => 'Valentina Suárez',
@@ -401,6 +451,9 @@ class PayrollDemoSeeder extends Seeder
                 // de excedente son los $105.000 que se le adelantaron.
                 'sales' => [13_000_000, 15_500_000, 11_200_000, 9_400_000],
                 'cycles' => ['pagado', 'ajustado', 'pendiente'],
+                // Salario fijo con tope porcentual: la comision por producto
+                // se ve encima de la linea del excedente en el desglose.
+                'sells_products' => true,
             ],
             [
                 'name' => 'Daniela Pérez',
