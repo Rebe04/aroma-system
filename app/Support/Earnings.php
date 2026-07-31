@@ -60,7 +60,11 @@ class Earnings
             // calculo donde solo faltaron ventas. Misma postura que el
             // excedente de abajo.
             if ($productCommission > 0) {
-                $commission = $productCommission;
+                // Suma, no asigna: aunque hoy $commission vale 0.0 en este
+                // punto, asignar aqui es la misma trampa que el comentario de
+                // mas abajo advierte evitar. Un bloque futuro insertado antes
+                // de este no debe poder borrar en silencio lo acumulado.
+                $commission = round($commission + $productCommission, 2);
                 $units = $sales->commissionedUnits;
 
                 $breakdown[] = [

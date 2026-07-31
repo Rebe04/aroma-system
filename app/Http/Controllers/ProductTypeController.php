@@ -21,7 +21,10 @@ class ProductTypeController extends Controller
 
         $productTypes = ProductType::query()
             ->withCount('products')
-            ->when($search !== '', fn (Builder $q) => $q->where('name', 'like', "%{$search}%"))
+            // lower(...) LIKE lower(?) en vez de LIKE a secas: LIKE distingue
+            // mayusculas en PostgreSQL (produccion) pero no en SQLite
+            // (pruebas). ILIKE queda descartado por no ser portable.
+            ->when($search !== '', fn (Builder $q) => $q->whereRaw('lower(name) like lower(?)', ["%{$search}%"]))
             ->orderBy('name')
             ->paginate(15)
             ->withQueryString()

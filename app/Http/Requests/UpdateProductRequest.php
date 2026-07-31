@@ -2,7 +2,6 @@
 
 namespace App\Http\Requests;
 
-use App\Models\Product;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -16,11 +15,7 @@ class UpdateProductRequest extends FormRequest
     public function rules(): array
     {
         return [
-            // Sin whereNull('deleted_at'): ver la nota de
-            // StoreProductTypeRequest. La consecuencia asumida es que el SKU
-            // de un producto borrado queda tomado; es visible y explicable,
-            // mientras que un 500 no.
-            'sku' => ['nullable', 'string', 'max:50', Rule::unique('products', 'sku')->ignore($this->route('product'))],
+            'sku' => ['nullable', 'string', 'max:50', Rule::unique('products', 'sku')->ignore($this->route('product'))->whereNull('deleted_at')],
             'product_type_id' => ['required', 'integer', Rule::exists('product_types', 'id')->where('is_active', true)->whereNull('deleted_at')],
             'name' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:2000'],

@@ -26,7 +26,10 @@ class SupplyController extends Controller
         $type = $request->string('type')->toString();
 
         $supplies = Supply::query()
-            ->when($search !== '', fn (Builder $q) => $q->where('name', 'like', "%{$search}%"))
+            // lower(...) LIKE lower(?) en vez de LIKE a secas: LIKE distingue
+            // mayusculas en PostgreSQL (produccion) pero no en SQLite
+            // (pruebas). ILIKE queda descartado por no ser portable.
+            ->when($search !== '', fn (Builder $q) => $q->whereRaw('lower(name) like lower(?)', ["%{$search}%"]))
             ->when(SupplyType::tryFrom($type) !== null, fn (Builder $q) => $q->where('type', $type))
             ->orderBy('type')->orderBy('name')
             ->paginate(15)

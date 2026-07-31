@@ -8,12 +8,15 @@ use App\Models\Category;
 use App\Models\InventoryItem;
 use App\Models\PaymentMethod;
 use App\Models\Perfume;
+use App\Models\Product;
+use App\Models\ProductInventoryItem;
 use App\Models\Sale;
 use App\Models\Setting;
 use App\Models\Shift;
 use App\Models\Supply;
 use App\Models\SupplyInventoryItem;
 use App\Models\User;
+use Inertia\Testing\AssertableInertia;
 
 it('opens a shift from the POS and redirects to ventas', function () {
     $user = User::factory()->create(['role' => Role::Vendedor, 'branch_id' => Branch::factory()->create()->id]);
@@ -183,21 +186,21 @@ it('sends the payment breakdown and cash total to the shift detail', function ()
 
 it('shows the product lines of a sale in the shift detail', function () {
     $f = saleFixture();
-    $product = App\Models\Product::factory()->create(['name' => 'Sauvage 100ml', 'price' => 200000]);
-    App\Models\ProductInventoryItem::factory()->create([
+    $product = Product::factory()->create(['name' => 'Sauvage 100ml', 'price' => 200000]);
+    ProductInventoryItem::factory()->create([
         'branch_id' => $f['branch']->id, 'product_id' => $product->id, 'quantity' => 5,
     ]);
 
-    app(App\Actions\RegisterSale::class)->handle($f['user'], [], [
+    app(RegisterSale::class)->handle($f['user'], [], [
         ['product_id' => $product->id, 'quantity' => 2],
     ], cashPayment(400000));
 
-    $shift = App\Models\Shift::where('user_id', $f['user']->id)->firstOrFail();
+    $shift = Shift::where('user_id', $f['user']->id)->firstOrFail();
 
     $this->actingAs($f['user'])
         ->get(route('shifts.show', $shift))
         ->assertOk()
-        ->assertInertia(fn (Inertia\Testing\AssertableInertia $page) => $page
+        ->assertInertia(fn (AssertableInertia $page) => $page
             ->has('shift.sales.0.product_items', 1)
             ->where('shift.sales.0.product_items.0.product', 'Sauvage 100ml')
             ->where('shift.sales.0.product_items.0.quantity', 2)

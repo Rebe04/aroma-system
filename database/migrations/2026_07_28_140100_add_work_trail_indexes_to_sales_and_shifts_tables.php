@@ -17,7 +17,7 @@ return new class extends Migration
      * sales a barrerla entera, porque su aviso de mora ahora llega por
      * Arrears::forSeller().
      *
-     * Los dos indices sirven tambien a Sale::subtotalsByUser(), que ya barria
+     * Los dos indices sirven tambien a Sale::summariesByUser(), que ya barria
      * por esas mismas dos columnas.
      */
     public function up(): void

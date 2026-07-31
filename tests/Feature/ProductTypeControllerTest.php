@@ -52,15 +52,14 @@ it('updates and deletes a product type', function () {
         ->and(ProductType::withTrashed()->find($type->id))->not->toBeNull();
 });
 
-// El indice unico de la tabla cuenta los borrados, asi que la validacion
-// tambien: excluirlos dejaria pasar un nombre que la base rechaza con un 500
-// en vez de un mensaje de formulario.
-it('refuses a name already taken by a deleted type', function () {
+it('allows reusing the name of a soft deleted product type', function () {
     ProductType::factory()->create(['name' => 'Original'])->delete();
 
     $this->actingAs(User::factory()->admin()->create())
         ->post(route('product-types.store'), ['name' => 'Original', 'is_active' => true])
-        ->assertSessionHasErrors('name');
+        ->assertRedirect(route('product-types.index'));
+
+    expect(ProductType::where('name', 'Original')->exists())->toBeTrue();
 });
 
 it('lets a type keep its own name when edited', function () {

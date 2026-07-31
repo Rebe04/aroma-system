@@ -34,6 +34,19 @@ it('searches products by name and by sku', function () {
         ->assertInertia(fn (Assert $page) => $page->has('products.data', 1)->where('products.data.0.sku', 'ORI-001'));
 });
 
+// SQLite hace LIKE insensible a mayusculas por defecto, asi que esta prueba
+// pasa igual con o sin el lower(...) LIKE lower(?) del controlador: aqui no
+// atrapa la regresion de PostgreSQL (donde LIKE si distingue mayusculas), su
+// valor es documentar que la busqueda del SKU esta pensada para ser
+// insensible a mayusculas en los dos motores.
+it('finds an uppercase sku when searching in lowercase', function () {
+    $admin = User::factory()->admin()->create();
+    Product::factory()->create(['name' => 'Sauvage 100ml', 'sku' => 'ORI-001']);
+
+    $this->actingAs($admin)->get(route('products.index', ['search' => 'ori-001']))
+        ->assertInertia(fn (Assert $page) => $page->has('products.data', 1)->where('products.data.0.sku', 'ORI-001'));
+});
+
 it('filters products by type', function () {
     $original = ProductType::factory()->create(['name' => 'Original']);
     $splash = ProductType::factory()->create(['name' => 'Splash']);
@@ -135,14 +148,15 @@ it('refuses an inactive type', function () {
         ->assertSessionHasErrors('product_type_id');
 });
 
-// Igual que en los tipos: el indice unico cuenta los borrados.
-it('refuses a sku already taken by a deleted product', function () {
+it('allows reusing the sku of a soft deleted product', function () {
     $type = ProductType::factory()->create();
     Product::factory()->create(['sku' => 'ORI-001'])->delete();
 
     $this->actingAs(User::factory()->admin()->create())
         ->post(route('products.store'), ['sku' => 'ORI-001', 'product_type_id' => $type->id, 'name' => 'X', 'price' => 1000, 'commission_per_unit' => 0])
-        ->assertSessionHasErrors('sku');
+        ->assertRedirect(route('products.index'));
+
+    expect(Product::where('sku', 'ORI-001')->whereNull('deleted_at')->exists())->toBeTrue();
 });
 
 it('lets a product keep its own sku when edited', function () {
@@ -166,6 +180,7 @@ it('keeps a vendedor out of the product catalog', function () {
 
     $this->actingAs($vendedor)->get(route('products.index'))->assertForbidden();
     $this->actingAs($vendedor)->get(route('products.create'))->assertForbidden();
+    $this->actingAs($vendedor)->post(route('products.store'), ['name' => 'X'])->assertForbidden();
     $this->actingAs($vendedor)->patch(route('products.update', $product), ['name' => 'X'])->assertForbidden();
     $this->actingAs($vendedor)->delete(route('products.destroy', $product))->assertForbidden();
 });

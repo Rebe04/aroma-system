@@ -145,13 +145,16 @@ it('pays only the base salary when there are no tiers', function () {
 });
 
 it('keeps the breakdown adding up to the total', function () {
+    // Salario base + producto + tope porcentual: la unica forma donde
+    // conviven las tres lineas del desglose a la vez. Mismos numeros que
+    // 'pays the product commission on top of the percent tier', mas abajo.
     $result = Earnings::for(
         profile(
             CompensationType::Fixed,
-            ['base_salary' => 1400000, 'tier_type' => CommissionType::Fixed],
-            [[10000000, 100000], [15000000, 150000]],
+            ['base_salary' => 1000000, 'tier_type' => CommissionType::Percent],
+            [[15000000, 5]],
         ),
-        sales(15000000),
+        sales(16200000, 1, 20000),
     );
 
     // Invariante que el desprendible y la pantalla de detalle dan por hecho:

@@ -26,8 +26,15 @@ class ProductController extends Controller
             ->with('productType:id,name')
             // El SKU es el codigo que mira una persona y el que queda impreso:
             // buscar por el tiene que funcionar igual que buscar por nombre.
+            // lower(...) LIKE lower(?) en vez de LIKE a secas: LIKE distingue
+            // mayusculas en PostgreSQL (produccion) pero no en SQLite
+            // (pruebas), asi que "sauvage" no encontraria "Sauvage 100ml" en
+            // produccion sin esto. ILIKE queda descartado por no ser
+            // portable.
             ->when($search !== '', fn (Builder $q) => $q->where(
-                fn (Builder $inner) => $inner->where('name', 'like', "%{$search}%")->orWhere('sku', 'like', "%{$search}%")
+                fn (Builder $inner) => $inner
+                    ->whereRaw('lower(name) like lower(?)', ["%{$search}%"])
+                    ->orWhereRaw('lower(sku) like lower(?)', ["%{$search}%"])
             ))
             ->when($typeId > 0, fn (Builder $q) => $q->where('product_type_id', $typeId))
             ->orderBy('name')
